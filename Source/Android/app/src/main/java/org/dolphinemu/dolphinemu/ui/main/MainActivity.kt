@@ -45,8 +45,17 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private lateinit var menu: Menu
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // CryOfAbyssTEAM: while the one-time All Files Access prompt is
+        // waiting for an answer, directory initialization deliberately has
+        // not started yet, so the directories can never become ready and
+        // this condition would hold the splash -- and the prompt dialog,
+        // which MainPresenter.onCreate shows behind it -- on the logo
+        // indefinitely. Release the splash whenever the prompt is pending;
+        // once the prompt no longer applies, the splash is held until the
+        // directories are ready, exactly as upstream.
         installSplashScreen().setKeepOnScreenCondition {
-            !DirectoryInitialization.areDolphinDirectoriesReady()
+            !DirectoryInitialization.areDolphinDirectoriesReady() &&
+                !DirectoryInitialization.shouldPromptForSharedStorageAccess(this@MainActivity)
         }
 
         ThemeHelper.setTheme(this)
