@@ -46,6 +46,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     private val overlayButtons: MutableSet<InputOverlayDrawableButton> = HashSet()
     private val overlayDpads: MutableSet<InputOverlayDrawableDpad> = HashSet()
     private val overlayJoysticks: MutableSet<InputOverlayDrawableJoystick> = HashSet()
+
+    // NFS Underground's discrete steer/camera buttons (per-game Layout 2
+    // only). They are not gamepad buttons: pressing them injects stick
+    // axes, so they live in their own set, outside overlayButtons.
+    private val overlayUndergroundButtons: MutableSet<InputOverlayDrawableButton> = HashSet()
+    private var steerAxisX = 0.0
+    private var cameraAxisY = 0.0
     private var overlayPointer: InputOverlayPointer? = null
 
     private var surfacePosition: Rect? = null
@@ -185,6 +192,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             joystick.draw(canvas)
         }
 
+        for (button in overlayUndergroundButtons) {
+            button.draw(canvas)
+        }
+
         // Drawn last so they stay on top: the Dual Layout switch toggle
         // and the emulation-menu gear button.
         layoutToggle?.draw(canvas)
@@ -276,6 +287,36 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                         }
                         invalidate()
                         return true
+                    }
+                }
+            }
+        }
+
+        // NFS Underground's discrete steer/camera buttons: pressing one
+        // injects a stick axis (see updateUndergroundAxes), so they are
+        // hit-tested here rather than joining overlayButtons.
+        for (button in overlayUndergroundButtons) {
+            when (action) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (button.bounds.contains(
+                            event.getX(pointerIndex).toInt(),
+                            event.getY(pointerIndex).toInt()
+                        )
+                    ) {
+                        button.trackId = event.getPointerId(pointerIndex)
+                        button.setPressedState(true)
+                        updateUndergroundAxes()
+                        pressed = true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (button.trackId == event.getPointerId(pointerIndex)) {
+                        button.trackId = -1
+                        button.setPressedState(false)
+                        updateUndergroundAxes()
                     }
                 }
             }
@@ -424,6 +465,26 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             )
         }
 
+        // While a discrete Underground steer/camera button is held, its
+        // axis wins over the matching stick axis (which the loop above
+        // just rewrote from the stick's own state). On release the axes
+        // return to the stick untouched: the loop above writes the
+        // stick's current value (centred when untouched) on that event.
+        if (steerAxisX != 0.0) {
+            InputOverrider.setControlState(
+                controllerIndex,
+                ControlId.GCPAD_MAIN_STICK_X,
+                steerAxisX
+            )
+        }
+        if (cameraAxisY != 0.0) {
+            InputOverrider.setControlState(
+                controllerIndex,
+                ControlId.GCPAD_C_STICK_Y,
+                cameraAxisY
+            )
+        }
+
         // No button/joystick pressed, safe to move pointer
         if (!pressed && overlayPointer != null) {
             overlayPointer!!.onTouch(event)
@@ -483,6 +544,17 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     return true
                 }
                 for (button in overlayButtons) {
+                    if (button.bounds.contains(fingerX, fingerY)) {
+                        beginResize(
+                            button.bounds,
+                            controlScaleMultiplier(button.legacyId, orientation),
+                            fingerX, fingerY
+                        )
+                        resizeButton = button
+                        return true
+                    }
+                }
+                for (button in overlayUndergroundButtons) {
                     if (button.bounds.contains(fingerX, fingerY)) {
                         beginResize(
                             button.bounds,
@@ -720,6 +792,46 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             }
         }
 
+        // NFS Underground's discrete buttons are draggable like any
+        // other control; they share buttonBeingConfigured with the regular
+        // buttons, and this block runs first so their drags are claimed
+        // before the regular button loop sees them.
+        for (button in overlayUndergroundButtons) {
+            when (event.action and MotionEvent.ACTION_MASK) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (buttonBeingConfigured == null &&
+                        button.bounds.contains(fingerPositionX, fingerPositionY)
+                    ) {
+                        buttonBeingConfigured = button
+                        buttonBeingConfigured?.onConfigureTouch(event)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (buttonBeingConfigured == button) {
+                        buttonBeingConfigured?.onConfigureTouch(event)
+                        invalidate()
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (buttonBeingConfigured == button) {
+                        saveControlPosition(
+                            buttonBeingConfigured!!.legacyId,
+                            buttonBeingConfigured!!.bounds.left,
+                            buttonBeingConfigured!!.bounds.top, orientation
+                        )
+                        buttonBeingConfigured = null
+                        return true
+                    }
+                }
+            }
+        }
+
         // Maybe combine Button and Joystick as subclasses of the same parent?
         // Or maybe create an interface like IMoveableHUDControl?
 
@@ -896,12 +1008,36 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     }
 
     private fun addGameCubeOverlayControls(orientation: String) {
+        // CryOfAbyssTEAM: NFS Underground's per-game Layout 2 skins the
+        // eight GameCube buttons with the game's own RACE art
+        // (Configuration Type 1: throttle on R, brake/reverse on L,
+        // nitrous on B, e-brake on A, shift up on Y, shift down on X,
+        // reset car on Z). Pressed states reuse the same image, as in the
+        // user's other sets. Layout 1 and every other game keep the
+        // current art untouched.
+        val ug = isUndergroundLayout2()
+        val aRes = if (ug) R.drawable.ug_e_brake else R.drawable.gcpad_a
+        val aPressedRes = if (ug) R.drawable.ug_e_brake else R.drawable.gcpad_a_pressed
+        val bRes = if (ug) R.drawable.ug_nitrous else R.drawable.gcpad_b
+        val bPressedRes = if (ug) R.drawable.ug_nitrous else R.drawable.gcpad_b_pressed
+        val xRes = if (ug) R.drawable.ug_shift_down else R.drawable.gcpad_x
+        val xPressedRes = if (ug) R.drawable.ug_shift_down else R.drawable.gcpad_x_pressed
+        val yRes = if (ug) R.drawable.ug_shift_up else R.drawable.gcpad_y
+        val yPressedRes = if (ug) R.drawable.ug_shift_up else R.drawable.gcpad_y_pressed
+        val zRes = if (ug) R.drawable.ug_reset_car else R.drawable.gcpad_z
+        val zPressedRes = if (ug) R.drawable.ug_reset_car else R.drawable.gcpad_z_pressed
+        val startRes = if (ug) R.drawable.ug_start else R.drawable.gcpad_start
+        val startPressedRes = if (ug) R.drawable.ug_start else R.drawable.gcpad_start_pressed
+        val lRes = if (ug) R.drawable.ug_brake_reverse else R.drawable.gcpad_l
+        val lPressedRes = if (ug) R.drawable.ug_brake_reverse else R.drawable.gcpad_l_pressed
+        val rRes = if (ug) R.drawable.ug_throttle else R.drawable.gcpad_r
+        val rPressedRes = if (ug) R.drawable.ug_throttle else R.drawable.gcpad_r_pressed
         if (BooleanSetting.MAIN_BUTTON_TOGGLE_GC_0.boolean) {
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_a,
-                    R.drawable.gcpad_a_pressed,
+                    aRes,
+                    aPressedRes,
                     ButtonType.BUTTON_A,
                     ControlId.GCPAD_A_BUTTON,
                     orientation,
@@ -913,8 +1049,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_b,
-                    R.drawable.gcpad_b_pressed,
+                    bRes,
+                    bPressedRes,
                     ButtonType.BUTTON_B,
                     ControlId.GCPAD_B_BUTTON,
                     orientation,
@@ -926,8 +1062,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_x,
-                    R.drawable.gcpad_x_pressed,
+                    xRes,
+                    xPressedRes,
                     ButtonType.BUTTON_X,
                     ControlId.GCPAD_X_BUTTON,
                     orientation,
@@ -939,8 +1075,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_y,
-                    R.drawable.gcpad_y_pressed,
+                    yRes,
+                    yPressedRes,
                     ButtonType.BUTTON_Y,
                     ControlId.GCPAD_Y_BUTTON,
                     orientation,
@@ -952,8 +1088,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_z,
-                    R.drawable.gcpad_z_pressed,
+                    zRes,
+                    zPressedRes,
                     ButtonType.BUTTON_Z,
                     ControlId.GCPAD_Z_BUTTON,
                     orientation,
@@ -965,8 +1101,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_start,
-                    R.drawable.gcpad_start_pressed,
+                    startRes,
+                    startPressedRes,
                     ButtonType.BUTTON_START,
                     ControlId.GCPAD_START_BUTTON,
                     orientation,
@@ -978,8 +1114,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_l,
-                    R.drawable.gcpad_l_pressed,
+                    lRes,
+                    lPressedRes,
                     ButtonType.TRIGGER_L,
                     ControlId.GCPAD_L_DIGITAL,
                     orientation,
@@ -991,8 +1127,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             overlayButtons.add(
                 initializeOverlayButton(
                     context,
-                    R.drawable.gcpad_r,
-                    R.drawable.gcpad_r_pressed,
+                    rRes,
+                    rPressedRes,
                     ButtonType.TRIGGER_R,
                     ControlId.GCPAD_R_DIGITAL,
                     orientation,
@@ -1043,6 +1179,101 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     orientation
                 )
             )
+        }
+    }
+
+    /**
+     * Builds NFS Underground's four discrete buttons. They exist only in
+     * the per-game Layout 2: steering left/right as buttons flanking the
+     * main stick, and change camera / look back next to the C-Stick side.
+     * Default positions are starting points; the user can move and resize
+     * them in the editor like any other control, persisted under the same
+     * per-game Layout 2 keys.
+     */
+    private fun addUndergroundOverlayControls(orientation: String) {
+        overlayUndergroundButtons.add(
+            initializeUndergroundButton(
+                R.drawable.ug_steer_left, STEER_LEFT_ID, orientation, 0.02f, 0.52f
+            )
+        )
+        overlayUndergroundButtons.add(
+            initializeUndergroundButton(
+                R.drawable.ug_steer_right, STEER_RIGHT_ID, orientation, 0.16f, 0.72f
+            )
+        )
+        overlayUndergroundButtons.add(
+            initializeUndergroundButton(
+                R.drawable.ug_change_camera, CHANGE_CAMERA_ID, orientation, 0.60f, 0.55f
+            )
+        )
+        overlayUndergroundButtons.add(
+            initializeUndergroundButton(
+                R.drawable.ug_look_back, LOOK_BACK_ID, orientation, 0.60f, 0.68f
+            )
+        )
+    }
+
+    private fun initializeUndergroundButton(
+        resId: Int,
+        legacyId: Int,
+        orientation: String,
+        defaultXFraction: Float,
+        defaultYFraction: Float
+    ): InputOverlayDrawableButton {
+        var scale = 0.125f
+        scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
+        scale /= 100f
+        scale *= controlScaleMultiplier(legacyId, orientation)
+        scale *= editScaleFactor()
+
+        val bitmap = resizeBitmap(
+            context,
+            BitmapFactory.decodeResource(resources, resId),
+            scale
+        )
+        // Control -1: not a gamepad button. The overlay injects the axes
+        // itself while the button is held (see updateUndergroundAxes).
+        val button = InputOverlayDrawableButton(resources, bitmap, bitmap, legacyId, -1, false)
+
+        val metrics = resources.displayMetrics
+        val keyX = getXKey(legacyId, controllerType, orientation)
+        val keyY = getYKey(legacyId, controllerType, orientation)
+        val drawableX = if (preferences.contains(keyX)) {
+            toViewX(preferences.getFloat(keyX, 0f)).toInt()
+        } else {
+            (metrics.widthPixels * defaultXFraction).toInt()
+        }
+        val drawableY = if (preferences.contains(keyY)) {
+            toViewY(preferences.getFloat(keyY, 0f)).toInt()
+        } else {
+            (metrics.heightPixels * defaultYFraction).toInt()
+        }
+
+        button.setBounds(drawableX, drawableY, drawableX + button.width, drawableY + button.height)
+        button.setPosition(drawableX, drawableY)
+        button.setOpacity(IntSetting.MAIN_CONTROL_OPACITY.int * 255 / 100)
+        return button
+    }
+
+    /**
+     * Recomputes the injected axes from the Underground buttons' pressed
+     * states: steer right/left drive the main stick X at full deflection,
+     * change camera / look back drive the C-Stick Y up/down. Releasing
+     * every button of a pair returns its axis to centre (0).
+     */
+    private fun updateUndergroundAxes() {
+        fun pressed(id: Int): Boolean =
+            overlayUndergroundButtons.any { it.legacyId == id && it.getPressedState() }
+
+        steerAxisX = when {
+            pressed(STEER_RIGHT_ID) -> 1.0
+            pressed(STEER_LEFT_ID) -> -1.0
+            else -> 0.0
+        }
+        cameraAxisY = when {
+            pressed(LOOK_BACK_ID) -> -1.0
+            pressed(CHANGE_CAMERA_ID) -> 1.0
+            else -> 0.0
         }
     }
 
@@ -1396,6 +1627,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         overlayButtons.removeAll(overlayButtons)
         overlayDpads.removeAll(overlayDpads)
         overlayJoysticks.removeAll(overlayJoysticks)
+        overlayUndergroundButtons.removeAll(overlayUndergroundButtons)
+        steerAxisX = 0.0
+        cameraAxisY = 0.0
         layoutToggle = null
         menuButton = null
 
@@ -1428,6 +1662,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                         ensureLayout2Copied(orientation)
                     }
                     addGameCubeOverlayControls(orientation)
+                    if (isUndergroundLayout2()) {
+                        addUndergroundOverlayControls(orientation)
+                    }
                     layoutToggle = initializeLayoutToggle(orientation)
                 }
 
@@ -1608,7 +1845,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val bitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(resources, R.drawable.button_settings),
+            BitmapFactory.decodeResource(
+                resources,
+                // NFS Underground's per-game Layout 2 has its own gear art;
+                // everywhere else the shared gear is used.
+                if (isUndergroundLayout2()) R.drawable.ug_settings else R.drawable.button_settings
+            ),
             scale
         )
         val button =
@@ -1680,6 +1922,21 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 gcDefaultOverlay(layoutPrefix())
             } else {
                 gcPortraitDefaultOverlay(layoutPrefix())
+            }
+            if (isUndergroundLayout2()) {
+                // The discrete steer/camera buttons have no default-writer
+                // entries; clearing their keys restores the built-in
+                // default positions and sizes.
+                val orientation = if (isLandscape) "" else "-Portrait"
+                val editor = preferences.edit()
+                for (id in UNDERGROUND_BUTTON_IDS) {
+                    for (suffix in listOf("-X", "-Y", "-S")) {
+                        editor.remove(
+                            layoutPrefix() + getKey(id, OVERLAY_GAMECUBE, orientation, suffix)
+                        )
+                    }
+                }
+                editor.apply()
             }
         } else if (controller == OVERLAY_WIIMOTE_CLASSIC) {
             if (isLandscape) {
@@ -2927,6 +3184,18 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         private const val MIN_SCALE_MULTIPLIER = 0.5f
         private const val MAX_SCALE_MULTIPLIER = 2.5f
 
+        // Reserved ids of NFS Underground's discrete steer/camera buttons
+        // (never real ButtonTypes, so their keys can never collide with a
+        // control's keys; positions live under the per-game "UG-L2-"
+        // Layout 2 prefix).
+        private const val STEER_LEFT_ID = -3
+        private const val STEER_RIGHT_ID = -4
+        private const val CHANGE_CAMERA_ID = -5
+        private const val LOOK_BACK_ID = -6
+
+        private val UNDERGROUND_BUTTON_IDS =
+            listOf(STEER_LEFT_ID, STEER_RIGHT_ID, CHANGE_CAMERA_ID, LOOK_BACK_ID)
+
         // Per-game Layout 2 for NFS Underground (GameCube, USA): while this
         // game runs, Layout 2 keys live under their own prefix so they never
         // mix with the shared Layout 2 of the other games.
@@ -3083,6 +3352,14 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * returns false without caching, so the shared Layout 2 is used until
      * the game is known.
      */
+    /**
+     * True when the per-game NFS Underground Layout 2 is the layout in
+     * effect: Layout 2 active while Underground is running. The
+     * Underground skins and the discrete steer/camera buttons key off
+     * this, so they can never leak into Layout 1 or other games.
+     */
+    private fun isUndergroundLayout2(): Boolean = activeLayout == 2 && isUndergroundRunning()
+
     private fun isUndergroundRunning(): Boolean {
         undergroundRunning?.let { return it }
         val gameId = runCatching { NativeLibrary.GetCurrentGameID() }.getOrNull() ?: return false

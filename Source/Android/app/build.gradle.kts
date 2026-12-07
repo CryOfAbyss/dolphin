@@ -442,6 +442,59 @@ val unpackClassicUiAssets by tasks.registering {
     }
 }
 
+// CryOfAbyssTEAM: NFS Underground (GameCube) RACE touch-overlay art.
+// Ships as a base64 pack (ug_ui/pack.b64) like the other sets, but unlike
+// them it does NOT overwrite any stock resource: the images install as
+// new ug_* drawables that InputOverlay only loads while the per-game NFS
+// Underground Layout 2 is active — skins for the eight GameCube buttons
+// (throttle R, brake/reverse L, nitrous B, e-brake A, shift up Y, shift
+// down X, reset car Z, start), the menu gear for that layout, and the
+// four discrete steer/camera buttons that exist only in that layout.
+// Layout 1 and all other games never see them.
+val ugOverlayArtTargets = mapOf(
+    "BUTTON_THROTTLE.png" to listOf("ug_throttle.png"),
+    "BUTTON_BRAKE_REVERSE.png" to listOf("ug_brake_reverse.png"),
+    "BUTTON_NITROUS.png" to listOf("ug_nitrous.png"),
+    "BUTTON_E_BRAKE.png" to listOf("ug_e_brake.png"),
+    "BUTTON_SHIFT_UP.png" to listOf("ug_shift_up.png"),
+    "BUTTON_SHIFT_DOWN.png" to listOf("ug_shift_down.png"),
+    "BUTTON_RESET_CAR.png" to listOf("ug_reset_car.png"),
+    "BUTTON_START.png" to listOf("ug_start.png"),
+    "BUTTON_SETTINGS.png" to listOf("ug_settings.png"),
+    "BUTTON_STEER_LEFT.png" to listOf("ug_steer_left.png"),
+    "BUTTON_STEER_RIGHT.png" to listOf("ug_steer_right.png"),
+    "BUTTON_CHANGE_CAMERA.png" to listOf("ug_change_camera.png"),
+    "BUTTON_LOOK_BACK.png" to listOf("ug_look_back.png")
+)
+val ugOverlayArtDensities =
+    listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
+
+val unpackUgUiAssets by tasks.registering {
+    val packFile = file("ug_ui/pack.b64")
+    inputs.file(packFile)
+    doLast {
+        val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+        ZipInputStream(zipBytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val targets = ugOverlayArtTargets[entry.name]
+                if (targets != null) {
+                    val pngBytes = zip.readBytes()
+                    for (target in targets) {
+                        for (density in ugOverlayArtDensities) {
+                            val outFile = file("src/main/res/$density/$target")
+                            if (outFile.parentFile.isDirectory) {
+                                outFile.writeBytes(pngBytes)
+                            }
+                        }
+                    }
+                }
+                entry = zip.nextEntry
+            }
+        }
+    }
+}
+
 // CryOfAbyssTEAM: stage the Sys data directory into the APK assets.
 // DirectoryInitialization.extractSysDirectory() copies the asset folder
 // "Sys" out of the APK on first launch, but nothing else in this build
@@ -457,5 +510,5 @@ val stageSysAssets by tasks.registering(Copy::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets, stageSysAssets)
+    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets, unpackUgUiAssets, stageSysAssets)
 }
