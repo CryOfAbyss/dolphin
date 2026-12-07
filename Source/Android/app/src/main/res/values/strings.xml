@@ -522,6 +522,7 @@
     <string name="grid_menu_about">About</string>
     <string name="home_graphics">Graphics</string>
     <string name="home_controls">Controls</string>
+    <string name="home_rebuild_credit">Rebuild By CryOfAbyssTEAM</string>
     <string name="game_file_selected">Game file selected</string>
     <string name="game_file_permission_error">Could not save file access permission. Please pick the game again.</string>
     <string name="select_game_file_first">Pick a game file first</string>

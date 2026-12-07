@@ -166,7 +166,10 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
      * MainView
      */
     override fun setVersionString(version: String) {
-        binding.toolbarMain.subtitle = version
+        // The home header shows the rebuild credit under the app title instead
+        // of the version string. The version itself is unchanged and still
+        // shown in the About dialog.
+        binding.toolbarMain.setSubtitle(R.string.home_rebuild_credit)
     }
 
     /**

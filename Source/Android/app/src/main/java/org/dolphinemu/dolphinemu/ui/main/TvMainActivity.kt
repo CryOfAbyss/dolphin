@@ -118,7 +118,9 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
      * MainView
      */
     override fun setVersionString(version: String) {
-        browseFragment?.title = version
+        // Same rebuild credit as the phone home header, for parity. The
+        // version string itself is unchanged and still shown in About.
+        browseFragment?.title = getString(R.string.home_rebuild_credit)
     }
 
     /**
