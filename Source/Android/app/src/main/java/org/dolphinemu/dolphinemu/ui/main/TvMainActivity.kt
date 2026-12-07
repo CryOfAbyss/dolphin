@@ -248,9 +248,9 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
             )
             add(
                 TvSettingsItem(
-                    R.id.menu_grid_options,
-                    R.drawable.ic_list_tv,
-                    R.string.grid_menu_grid_options
+                    R.id.menu_open_file,
+                    R.drawable.ic_play_tv,
+                    R.string.grid_menu_open_file
                 )
             )
             add(
@@ -262,9 +262,16 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
             )
             add(
                 TvSettingsItem(
-                    R.id.menu_open_file,
-                    R.drawable.ic_play_tv,
-                    R.string.grid_menu_open_file
+                    R.id.menu_grid_options,
+                    R.drawable.ic_list_tv,
+                    R.string.grid_menu_grid_options
+                )
+            )
+            add(
+                TvSettingsItem(
+                    R.id.menu_netplay,
+                    R.drawable.ic_folder_tv,
+                    R.string.grid_menu_netplay
                 )
             )
             add(
