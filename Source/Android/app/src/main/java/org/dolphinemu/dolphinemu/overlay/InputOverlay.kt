@@ -1795,7 +1795,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * rebuild goes through the registration-preserving path, like a
      * layout switch.
      */
-    fun setStandaloneEditorFamily(family: Int) {
+    fun applyStandaloneEditorFamily(family: Int) {
         if (!standaloneEditorHost || family == standaloneEditorFamily) {
             return
         }

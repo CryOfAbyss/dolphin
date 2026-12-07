@@ -110,7 +110,7 @@ class OverlayEditorActivity : AppCompatActivity() {
             overlay.setActiveLayout(1)
         }
         family = target
-        overlay.setStandaloneEditorFamily(target)
+        overlay.applyStandaloneEditorFamily(target)
         updateLabels()
     }
 
