@@ -125,6 +125,16 @@ android {
     packaging {
         jniLibs.useLegacyPackaging = true
     }
+
+    sourceSets {
+        getByName("main") {
+            // CryOfAbyssTEAM: the Sys directory staged by the stageSysAssets
+            // task below (build/generated/sysAssets/Sys) becomes part of the
+            // APK assets, in the "Sys/..." layout that
+            // DirectoryInitialization.extractSysDirectory() expects.
+            assets.srcDir("build/generated/sysAssets")
+        }
+    }
 }
 
 // CryOfAbyssTEAM: brand the debug APK file name. The workflow uploads
@@ -427,6 +437,20 @@ val unpackClassicUiAssets by tasks.registering {
     }
 }
 
+// CryOfAbyssTEAM: stage the Sys data directory into the APK assets.
+// DirectoryInitialization.extractSysDirectory() copies the asset folder
+// "Sys" out of the APK on first launch, but nothing else in this build
+// puts Data/Sys into the APK, so the extraction silently produced an
+// empty tree and the GameCube fonts (Sys/GC/font_western.bin and
+// Sys/GC/font_japanese.bin) never loaded. This task copies only
+// Data/Sys (not the rest of the Data directory) into a generated assets
+// directory registered in sourceSets above, so the merged assets contain
+// exactly the "Sys/..." layout the extraction code expects.
+val stageSysAssets by tasks.registering(Copy::class) {
+    from(file("../../../Data/Sys"))
+    into(file("build/generated/sysAssets/Sys"))
+}
+
 tasks.named("preBuild") {
-    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets)
+    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets, stageSysAssets)
 }
