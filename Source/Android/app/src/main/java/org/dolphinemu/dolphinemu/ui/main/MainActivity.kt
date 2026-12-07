@@ -3,6 +3,7 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -29,6 +30,7 @@ import org.dolphinemu.dolphinemu.ui.platform.PlatformGamesView
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
 import org.dolphinemu.dolphinemu.utils.PermissionsHandler
 import org.dolphinemu.dolphinemu.utils.StartupHandler
@@ -71,6 +73,16 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         binding.toolbarMain.setTitle(R.string.app_name)
         setSupportActionBar(binding.toolbarMain)
+
+        // CryOfAbyssTEAM: fake-glass header band (toolbar, tabs and the
+        // Graphics/Controls shortcut row all live inside the app bar)
+        // and a grain-textured background behind the game grid, both
+        // from the shared GlassBackground helper. The toolbar's own
+        // opaque surface background is cleared so the glass shows
+        // through; only backgrounds are styled, text stays sharp.
+        binding.appbarMain.background = GlassBackground.create(this)
+        binding.toolbarMain.setBackgroundColor(Color.TRANSPARENT)
+        binding.root.background = GlassBackground.createBackground(this)
 
         // Set up the FAB.
         binding.buttonAddDirectory.setOnClickListener {

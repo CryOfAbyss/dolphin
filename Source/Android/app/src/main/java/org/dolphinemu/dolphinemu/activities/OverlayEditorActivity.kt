@@ -5,22 +5,14 @@ package org.dolphinemu.dolphinemu.activities
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.Shader
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlin.random.Random
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
+import org.dolphinemu.dolphinemu.utils.GlassBackground
 
 /**
  * CryOfAbyssTEAM: standalone touch-overlay layout editor, reachable from
@@ -70,11 +62,12 @@ class OverlayEditorActivity : AppCompatActivity() {
         resetButton = findViewById(R.id.editor_reset_button)
         doneButton = findViewById(R.id.done_control_config)
 
-        // Same fake-glass background as the in-game editor bar (grain
-        // over a translucent dark fill, no backdrop blur); only the
-        // bars' backgrounds are styled, their text stays sharp.
-        familyBar.background = createEditorBarBackground()
-        editorBar.background = createEditorBarBackground()
+        // Same fake-glass background as every other panel in the app,
+        // from the shared GlassBackground helper (grain over a
+        // translucent dark fill, no backdrop blur); only the bars'
+        // backgrounds are styled, their text stays sharp.
+        familyBar.background = GlassBackground.create(this)
+        editorBar.background = GlassBackground.create(this)
 
         familyWiiButton.text =
             getString(R.string.wiimote) + " + " + getString(R.string.extension_nunchuk)
@@ -167,48 +160,7 @@ class OverlayEditorActivity : AppCompatActivity() {
         familyClassicButton.isEnabled = family != InputOverlay.OVERLAY_WIIMOTE_CLASSIC
     }
 
-    // Fake-glass editor bar background, identical to EmulationFragment's:
-    // a subtle grain texture tiled over a translucent dark fill with a
-    // light hairline along the bottom edge. Built once per view, never
-    // per frame, and deliberately free of any backdrop blur.
-    private fun createEditorBarBackground(): Drawable {
-        val fill = ColorDrawable(Color.argb(217, 32, 33, 36))
-        val grain = BitmapDrawable(resources, editorBarGrainBitmap())
-        grain.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        // Keep the grain pixels crisp; smoothing them would read as blur.
-        grain.isFilterBitmap = false
-        val rim = ColorDrawable(Color.argb(64, 255, 255, 255))
-        val layers = LayerDrawable(arrayOf(fill, grain, rim))
-        val rimHeight = (resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1)
-        layers.setLayerGravity(2, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-        layers.setLayerHeight(2, rimHeight)
-        return layers
-    }
-
-    private fun editorBarGrainBitmap(): Bitmap {
-        grainBitmap?.let { return it }
-        val size = 128
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val random = Random(EDITOR_BAR_GRAIN_SEED)
-        val pixels = IntArray(size * size)
-        for (i in pixels.indices) {
-            // Near-invisible white speckle at very low alpha, with the
-            // odd dark fleck — frosted-glass grain over the dark fill.
-            val alpha = random.nextInt(30)
-            val shade = if (random.nextInt(6) == 0) 0 else 255
-            pixels[i] = Color.argb(alpha, shade, shade, shade)
-        }
-        bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
-        grainBitmap = bitmap
-        return bitmap
-    }
-
     companion object {
-        // Shared editor bar grain, same seed as EmulationFragment's, so
-        // both bars show the identical texture.
-        private var grainBitmap: Bitmap? = null
-        private const val EDITOR_BAR_GRAIN_SEED = 0xC0FFEE
-
         @JvmStatic
         fun launch(context: Context) {
             val launcher = Intent(context, OverlayEditorActivity::class.java)

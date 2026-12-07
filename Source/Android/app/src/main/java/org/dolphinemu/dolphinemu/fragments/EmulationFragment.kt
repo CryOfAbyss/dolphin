@@ -3,16 +3,8 @@
 package org.dolphinemu.dolphinemu.fragments
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.Shader
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.SurfaceHolder
 import android.view.View
@@ -20,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import kotlin.random.Random
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -34,6 +25,7 @@ import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
+import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.Log
 import java.io.File
 
@@ -97,8 +89,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         binding.editorResetButton?.setOnClickListener { emulationActivity?.resetOverlay() }
 
         // CryOfAbyssTEAM: fake-glass background for the editor bar,
-        // built once here (see createEditorBarBackground).
-        binding.editorBar?.background = createEditorBarBackground()
+        // built once here from the shared GlassBackground helper.
+        binding.editorBar?.background = GlassBackground.create(requireContext())
 
         if (inputOverlay != null) {
             view.post {
@@ -264,50 +256,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         binding.editorResizeButton?.isEnabled = !resize
     }
 
-    // CryOfAbyssTEAM: fake-glass background for the editor bar — a
-    // subtle grain texture tiled over a translucent dark fill, with a
-    // light hairline along the bottom edge for the glass rim. There is
-    // deliberately NO backdrop blur (no RenderEffect/RenderScript):
-    // the drawable is built once when the view is created, the bar
-    // only exists in edit mode, and drawing a static tiled bitmap
-    // costs nothing per frame, so gameplay is never affected. Only
-    // the bar's background is styled — its text and button labels
-    // keep their solid colours and stay perfectly sharp.
-    private fun createEditorBarBackground(): Drawable {
-        val fill = ColorDrawable(Color.argb(217, 32, 33, 36))
-        val grain = BitmapDrawable(resources, editorBarGrainBitmap())
-        grain.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        // Keep the grain pixels crisp; smoothing them would read as blur.
-        grain.isFilterBitmap = false
-        val rim = ColorDrawable(Color.argb(64, 255, 255, 255))
-        val layers = LayerDrawable(arrayOf(fill, grain, rim))
-        val rimHeight = (resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1)
-        layers.setLayerGravity(2, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-        layers.setLayerHeight(2, rimHeight)
-        return layers
-    }
-
-    // The grain bitmap is generated once per process (fixed seed, so
-    // the texture is identical on every run) and shared by every
-    // editor bar background built from it.
-    private fun editorBarGrainBitmap(): Bitmap {
-        grainBitmap?.let { return it }
-        val size = 128
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val random = Random(EDITOR_BAR_GRAIN_SEED)
-        val pixels = IntArray(size * size)
-        for (i in pixels.indices) {
-            // Near-invisible white speckle at very low alpha, with the
-            // odd dark fleck — frosted-glass grain over the dark fill.
-            val alpha = random.nextInt(30)
-            val shade = if (random.nextInt(6) == 0) 0 else 255
-            pixels[i] = Color.argb(alpha, shade, shade, shade)
-        }
-        bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
-        grainBitmap = bitmap
-        return bitmap
-    }
-
     val isConfiguringControls: Boolean
         get() = inputOverlay != null && inputOverlay!!.isInEditMode
 
@@ -398,10 +346,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         private const val KEY_GAMEPATHS = "gamepaths"
         private const val KEY_RIIVOLUTION = "riivolution"
         private const val KEY_SYSTEM_MENU = "systemMenu"
-
-        // CryOfAbyssTEAM: shared editor bar grain, see editorBarGrainBitmap().
-        private var grainBitmap: Bitmap? = null
-        private const val EDITOR_BAR_GRAIN_SEED = 0xC0FFEE
 
         fun newInstance(
             gamePaths: Array<String>?, riivolution: Boolean, systemMenu: Boolean

@@ -5,6 +5,7 @@ package org.dolphinemu.dolphinemu.features.settings.ui
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -31,6 +32,7 @@ import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsFragment.Companion.newInstance
 import org.dolphinemu.dolphinemu.ui.main.MainPresenter
 import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
+import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
 import org.dolphinemu.dolphinemu.utils.SerializableHelper.serializable
 import org.dolphinemu.dolphinemu.utils.ThemeHelper.enableScrollTint
@@ -101,6 +103,19 @@ class SettingsActivity : AppCompatActivity(), SettingsActivityView, ThemeProvide
         ViewCompat.setOnApplyWindowInsetsListener(toolbarLayout!!, null)
         setInsets()
         enableScrollTint(this, binding!!.toolbarSettings, binding!!.appbarSettings)
+
+        // CryOfAbyssTEAM: fake-glass header band from the shared
+        // GlassBackground helper. The band's pieces (toolbar, search
+        // container, search-mode container and its toolbar) each carry
+        // their own opaque surface background in the layout, so those
+        // are cleared and the glass on the app bar shows through as
+        // one continuous panel; only backgrounds are styled, the
+        // header text stays sharp.
+        binding!!.appbarSettings.background = GlassBackground.create(this)
+        binding!!.toolbarSettings.setBackgroundColor(Color.TRANSPARENT)
+        binding!!.settingsSearchContainer.setBackgroundColor(Color.TRANSPARENT)
+        binding!!.settingsSearchModeContainer.setBackgroundColor(Color.TRANSPARENT)
+        binding!!.settingsSearchToolbar.setBackgroundColor(Color.TRANSPARENT)
     }
 
     private fun setUpSettingsSearch() {
