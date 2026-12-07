@@ -15,18 +15,32 @@
         app:liftOnScroll="false"
         app:elevation="0dp">
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar_main"
+        <!-- CryOfAbyssTEAM: tab strip shares the toolbar band, centred on screen,
+             so no empty gap sits between the header and the tabs -->
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorSurface"
-            app:titleTextColor="?attr/colorOnSurface"
-            app:subtitleTextColor="?attr/colorOnSurface" />
+            android:layout_height="wrap_content">
 
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tabs_platforms"
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_main"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                android:background="?attr/colorSurface"
+                app:titleTextColor="?attr/colorOnSurface"
+                app:subtitleTextColor="?attr/colorOnSurface" />
+
+            <com.google.android.material.tabs.TabLayout
+                android:id="@+id/tabs_platforms"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="center_horizontal" />
+
+        </FrameLayout>
+
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="1dp"
+            android:background="?attr/colorOutlineVariant" />
 
         <!-- CryOfAbyssTEAM: compact shortcut row (48dp total) so the game grid starts higher, especially in landscape -->
         <LinearLayout
