@@ -126,7 +126,16 @@ android {
             resValue("string", "app_name_suffixed", "Dolphin Emulator")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            isJniDebuggable = true
+            // CryOfAbyssTEAM (perf): capture the one release-build advantage
+            // that costs the debug scheme nothing — with debuggable off, ART
+            // drops its extra JNI instrumentation (CheckJNI) on the app's
+            // frequent JNI calls. The native core is unaffected (it is built
+            // RelWithDebInfo/-O2 for every variant via defaultConfig below).
+            // Package suffix, version suffix, app name and test signing above
+            // are deliberately unchanged; fork diagnostics are log-based and
+            // never attach a debugger, so nothing in the workflow needs this.
+            isDebuggable = false
+            isJniDebuggable = false
         }
     }
 
