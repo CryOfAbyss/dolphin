@@ -347,13 +347,13 @@ class SettingsFragmentPresenter(
     }
 
     private fun addTopLevelSettings(sl: ArrayList<SettingsItem>) {
-        sl.add(SubmenuSetting(context, R.string.config, MenuTag.CONFIG))
         sl.add(SubmenuSetting(context, R.string.graphics_settings, MenuTag.GRAPHICS))
 
         sl.add(SubmenuSetting(context, R.string.gcpad_settings, MenuTag.GCPAD_TYPE))
         if (settings!!.isWii) {
             sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))
         }
+        sl.add(SubmenuSetting(context, R.string.config, MenuTag.CONFIG))
 
         // Hotkeys live in Hotkeys.ini and are global, so there is nothing to edit per game.
         if (gameId.isNullOrEmpty()) {
@@ -372,12 +372,12 @@ class SettingsFragmentPresenter(
         sl.add(SubmenuSetting(context, R.string.wii_submenu, MenuTag.CONFIG_WII))
         sl.add(SubmenuSetting(context, R.string.achievements_submenu, MenuTag.CONFIG_ACHIEVEMENTS))
         sl.add(SubmenuSetting(context, R.string.advanced_submenu, MenuTag.CONFIG_ADVANCED))
-        sl.add(SubmenuSetting(context, R.string.log_submenu, MenuTag.CONFIG_LOG))
-        sl.add(SubmenuSetting(context, R.string.debug_submenu, MenuTag.DEBUG))
         sl.add(
             RunRunnable(
                 context, R.string.user_data_submenu, 0, 0, 0, false
             ) { UserDataActivity.launch(context) })
+        sl.add(SubmenuSetting(context, R.string.log_submenu, MenuTag.CONFIG_LOG))
+        sl.add(SubmenuSetting(context, R.string.debug_submenu, MenuTag.DEBUG))
     }
 
     private fun addGeneralSettings(sl: ArrayList<SettingsItem>) {
