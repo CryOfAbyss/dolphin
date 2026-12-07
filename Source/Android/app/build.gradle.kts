@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.zip.ZipInputStream
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -244,4 +247,54 @@ fun getBranch(): String {
     }
 
     return "master"
+}
+
+// CryOfAbyssTEAM: custom GameCube touch-overlay button art.
+// The PNG art ships as a base64 pack (gc_ui/pack.b64, a base64-wrapped ZIP)
+// so it can be maintained as text. This task unpacks the pack over the stock
+// drawable resources before resources are processed, replacing the default
+// and pressed images of the GameCube A/B/X/Y/Z/L/R/Start buttons in every
+// density bucket. The D-Pad, stick, Select and Settings images in the pack
+// do not match the structure of the stock resources and are not installed.
+val gcOverlayArtTargets = mapOf(
+    "BUTTON_A.png" to listOf("gcpad_a.png", "gcpad_a_pressed.png"),
+    "BUTTON_B.png" to listOf("gcpad_b.png", "gcpad_b_pressed.png"),
+    "BUTTON_X.png" to listOf("gcpad_x.png", "gcpad_x_pressed.png"),
+    "BUTTON_Y.png" to listOf("gcpad_y.png", "gcpad_y_pressed.png"),
+    "BUTTON_Z.png" to listOf("gcpad_z.png", "gcpad_z_pressed.png"),
+    "BUTTON_L.png" to listOf("gcpad_l.png", "gcpad_l_pressed.png"),
+    "BUTTON_R.png" to listOf("gcpad_r.png", "gcpad_r_pressed.png"),
+    "BUTTON_START.png" to listOf("gcpad_start.png", "gcpad_start_pressed.png")
+)
+val gcOverlayArtDensities =
+    listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
+
+val unpackGcUiAssets by tasks.registering {
+    val packFile = file("gc_ui/pack.b64")
+    inputs.file(packFile)
+    doLast {
+        val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+        ZipInputStream(zipBytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val targets = gcOverlayArtTargets[entry.name]
+                if (targets != null) {
+                    val pngBytes = zip.readBytes()
+                    for (target in targets) {
+                        for (density in gcOverlayArtDensities) {
+                            val outFile = file("src/main/res/$density/$target")
+                            if (outFile.parentFile.isDirectory) {
+                                outFile.writeBytes(pngBytes)
+                            }
+                        }
+                    }
+                }
+                entry = zip.nextEntry
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(unpackGcUiAssets)
 }
