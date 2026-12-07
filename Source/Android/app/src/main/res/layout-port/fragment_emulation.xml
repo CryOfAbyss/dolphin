@@ -11,12 +11,14 @@
     <!-- CryOfAbyssTEAM: PPSSPP-style editor top bar. Hidden outside the
          overlay editor; while editing it takes space at the top and the
          emulation area below it shrinks, so no control is ever hidden
-         behind the panel. -->
+         behind the panel. Its fake-glass background (grain texture over
+         a translucent dark fill) is applied from code in
+         EmulationFragment; only the background is styled, the bar's
+         text is never touched and stays sharp. -->
     <LinearLayout
         android:id="@+id/editor_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#FF202124"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:padding="@dimen/spacing_small"
