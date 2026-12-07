@@ -48,7 +48,13 @@ object DirectoryInitialization {
     // CryOfAbyssTEAM: SharedPreferences keys for the shared-storage user
     // directory (see getUserDirectoryPath and migrateUserDirectoryToSharedStorage).
     private const val PREF_USER_DIR_COPIED_TO_SHARED = "userDirCopiedToShared"
+    private const val PREF_USER_DIR_MIGRATION_COMPLETED_DIRS = "userDirMigrationCompletedDirs"
     private const val PREF_SHARED_STORAGE_PROMPT_DISMISSED = "sharedStoragePromptDismissed"
+
+    // CryOfAbyssTEAM: true when this session's user directory is the shared
+    // "Dolphin-emu" folder and it passed the write probe. Only then does the
+    // background migration run.
+    private var sharedDirectoryActive = false
 
     enum class DirectoryInitializationState {
         NOT_YET_INITIALIZED, INITIALIZING, DOLPHIN_DIRECTORIES_INITIALIZED
@@ -71,9 +77,50 @@ object DirectoryInitialization {
             return
         }
 
-        migrateUserDirectoryToSharedStorage(context)
+        // CryOfAbyssTEAM: startup hardening. Every step below is contained:
+        // a failure in an optional feature (shared-storage migration, the
+        // write probe, theme sync, ...) must never leave the splash stuck
+        // on the logo. Any Throwable is caught and logged, the app-specific
+        // directory is used as a fallback for this session when the chosen
+        // user directory could not be set, and the initialized state is
+        // always posted once a user directory exists.
+        val externalStorageManager = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            Environment.isExternalStorageManager()
+        Log.debug(
+            "[DirectoryInitialization] Init started; " +
+                "isExternalStorageManager=$externalStorageManager"
+        )
 
-        if (!setDolphinUserDirectory(context)) {
+        var userDirectorySet = false
+        try {
+            userDirectorySet = setDolphinUserDirectory(context)
+        } catch (t: Throwable) {
+            Log.error(
+                "[DirectoryInitialization] Failed to choose user directory " +
+                    "(${t.javaClass.simpleName}: ${t.message}); trying fallback"
+            )
+        }
+
+        if (!userDirectorySet) {
+            try {
+                userDirectorySet = setFallbackUserDirectory(context)
+                if (userDirectorySet) {
+                    Log.debug(
+                        "[DirectoryInitialization] Using fallback user directory " +
+                            "for this session: $userPath"
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.error(
+                    "[DirectoryInitialization] Fallback user directory failed " +
+                        "(${t.javaClass.simpleName}: ${t.message})"
+                )
+            }
+        }
+
+        if (!userDirectorySet) {
+            // Upstream behaviour when no user directory can be determined at
+            // all (e.g. external storage not mounted): tell the user and exit.
             ContextCompat.getMainExecutor(context).execute {
                 Toast.makeText(context, R.string.external_storage_not_mounted, Toast.LENGTH_LONG)
                     .show()
@@ -82,14 +129,30 @@ object DirectoryInitialization {
             return
         }
 
-        extractSysDirectory(context)
-        NativeLibrary.Initialize()
+        try {
+            extractSysDirectory(context)
+            NativeLibrary.Initialize()
 
-        areDirectoriesAvailable = true
+            areDirectoriesAvailable = true
 
-        checkThemeSettings(context)
+            checkThemeSettings(context)
 
-        directoryState.postValue(DirectoryInitializationState.DOLPHIN_DIRECTORIES_INITIALIZED)
+            Log.debug("[DirectoryInitialization] Init completed; user directory: $userPath")
+        } catch (t: Throwable) {
+            Log.error(
+                "[DirectoryInitialization] Init failed after the user directory " +
+                    "was set (${t.javaClass.simpleName}: ${t.message}); continuing startup"
+            )
+        } finally {
+            directoryState.postValue(DirectoryInitializationState.DOLPHIN_DIRECTORIES_INITIALIZED)
+            Log.debug("[DirectoryInitialization] Posted DOLPHIN_DIRECTORIES_INITIALIZED")
+        }
+
+        // CryOfAbyssTEAM: the legacy -> shared copy runs only now, on its own
+        // thread, so it can never stall the splash or the home screen.
+        if (sharedDirectoryActive) {
+            thread { migrateUserDirectoryToSharedStorage(context) }
+        }
     }
 
     private fun getLegacyUserDirectoryPath(): File? {
@@ -138,7 +201,31 @@ object DirectoryInitialization {
     private fun setDolphinUserDirectory(context: Context): Boolean {
         val path = getUserDirectoryPath(context) ?: return false
 
-        userPath = path.absolutePath
+        // CryOfAbyssTEAM: when the shared "Dolphin-emu" branch was selected,
+        // prove the folder is actually writable before trusting it (holding
+        // All Files Access does not guarantee it on every ROM). If the probe
+        // fails, use the app-specific directory for this session instead.
+        var effectivePath = path
+        sharedDirectoryActive = false
+        val sharedPath = getSharedUserDirectoryPath()
+        if (sharedPath != null && path.absolutePath == sharedPath.absolutePath) {
+            if (probeSharedDirectoryWritable(path)) {
+                sharedDirectoryActive = true
+                Log.debug(
+                    "[DirectoryInitialization] Shared user directory passed " +
+                        "the write probe: ${path.absolutePath}"
+                )
+            } else {
+                Log.error(
+                    "[DirectoryInitialization] Shared user directory " +
+                        "${path.absolutePath} is not writable; using the " +
+                        "app-specific directory for this session"
+                )
+                effectivePath = context.getExternalFilesDir(null) ?: return false
+            }
+        }
+
+        userPath = effectivePath.absolutePath
 
         Log.debug("[DirectoryInitialization] User Dir: $userPath")
         NativeLibrary.SetUserDirectory(userPath)
@@ -157,74 +244,272 @@ object DirectoryInitialization {
     }
 
     /**
+     * CryOfAbyssTEAM: last-resort user directory for this session — the
+     * app-specific directory, set directly without any shared-storage
+     * probing. Used when choosing the regular user directory failed, so a
+     * broken optional feature can never brick startup.
+     */
+    private fun setFallbackUserDirectory(context: Context): Boolean {
+        val fallbackDirectory = context.getExternalFilesDir(null) ?: return false
+
+        sharedDirectoryActive = false
+        userPath = fallbackDirectory.absolutePath
+
+        Log.debug("[DirectoryInitialization] Fallback User Dir: $userPath")
+        NativeLibrary.SetUserDirectory(userPath)
+
+        var cacheDir = context.externalCacheDir
+        if (cacheDir == null) {
+            // Same custom-ROM fallback as in setDolphinUserDirectory.
+            cacheDir = context.cacheDir ?: return false
+        }
+
+        Log.debug("[DirectoryInitialization] Cache Dir: ${cacheDir.path}")
+        NativeLibrary.SetCacheDirectory(cacheDir.path)
+
+        return true
+    }
+
+    /**
+     * CryOfAbyssTEAM: makes sure [directory] exists and that a file can be
+     * created and deleted inside it. Every failure is logged; nothing here
+     * throws.
+     */
+    private fun probeSharedDirectoryWritable(directory: File): Boolean {
+        try {
+            if (!directory.exists()) {
+                val created = directory.mkdirs()
+                if (!created && !directory.exists()) {
+                    Log.error(
+                        "[DirectoryInitialization] Write probe: could not create " +
+                            directory.absolutePath
+                    )
+                    return false
+                }
+            }
+        } catch (e: Exception) {
+            Log.error(
+                "[DirectoryInitialization] Write probe: could not create " +
+                    "${directory.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
+            )
+            return false
+        }
+
+        val probeFile = File(directory, ".dolphin_write_probe")
+        return try {
+            FileOutputStream(probeFile).use { output -> output.write(0) }
+            val written = probeFile.exists()
+            if (!probeFile.delete()) {
+                Log.error(
+                    "[DirectoryInitialization] Write probe: could not delete " +
+                        probeFile.absolutePath
+                )
+            }
+            written
+        } catch (e: Exception) {
+            Log.error(
+                "[DirectoryInitialization] Write probe failed in " +
+                    "${directory.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
+            )
+            false
+        }
+    }
+
+    /**
      * CryOfAbyssTEAM: one-time copy of the existing user directory from the
      * app-specific directory (which the user cannot open) to the shared
-     * "Dolphin-emu" folder, the first time the All Files Access branch of
-     * [getUserDirectoryPath] is in effect. Runs before the user directory is
-     * handed to the native code, so the native init finds the copied config
-     * and saves already in place. The old copy is left untouched, and
-     * nothing in the target folder is ever deleted or overwritten: the copy
-     * only runs when the target has no Dolphin config yet, and only the
-     * subdirectories Dolphin itself creates are added next to whatever
-     * files the user already keeps in that folder.
+     * "Dolphin-emu" folder, once the All Files Access branch of
+     * [getUserDirectoryPath] is in effect. It runs on a background thread
+     * AFTER initialization has completed, so the (potentially slow, FUSE)
+     * copy can never stall startup; it is strictly best-effort. The old
+     * copy is left untouched, and the copy only starts when the target has
+     * no Dolphin config of its own yet.
+     *
+     * The copy is resumable: Config is copied first, and each completed
+     * top-level subdirectory is recorded in preferences, so if the app is
+     * closed mid-copy the next launch continues where it stopped instead of
+     * starting over. Only when every entry has been copied is the done
+     * preference set and the progress bookkeeping cleared. The Logs folder
+     * is the one exception: it is recorded as completed without copying,
+     * because the target's log file is this session's live log — replacing
+     * it mid-session would corrupt the very log these breadcrumbs land in.
+     * Copied config and saves take effect from the next launch.
      */
     private fun migrateUserDirectoryToSharedStorage(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
             !Environment.isExternalStorageManager()
         ) {
+            Log.debug("[DirectoryInitialization] Migration skipped: All Files Access not granted")
             return
         }
 
-        val targetDirectory = getSharedUserDirectoryPath() ?: return
-        if (File(targetDirectory, "Config/Dolphin.ini").exists()) {
+        val targetDirectory = getSharedUserDirectoryPath()
+        if (targetDirectory == null) {
+            Log.debug("[DirectoryInitialization] Migration skipped: shared directory unavailable")
             return
         }
 
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
         if (preferences.getBoolean(PREF_USER_DIR_COPIED_TO_SHARED, false)) {
+            Log.debug("[DirectoryInitialization] Migration skipped: already completed")
             return
         }
 
-        val oldDirectory = context.getExternalFilesDir(null) ?: return
-        val oldContents = oldDirectory.listFiles()
+        val completedDirs = preferences.getStringSet(
+            PREF_USER_DIR_MIGRATION_COMPLETED_DIRS, emptySet()
+        ) ?: emptySet()
+
+        // A Dolphin.ini in the target only blocks the migration when it is
+        // not our own half-finished copy: once progress has been recorded,
+        // an existing Dolphin.ini is the Config folder we already copied,
+        // and the remaining folders still need to follow.
+        if (File(targetDirectory, "Config/Dolphin.ini").exists() && completedDirs.isEmpty()) {
+            Log.debug(
+                "[DirectoryInitialization] Migration skipped: target already " +
+                    "has its own Config/Dolphin.ini"
+            )
+            return
+        }
+
+        val oldDirectory = context.getExternalFilesDir(null)
+        if (oldDirectory == null) {
+            Log.debug("[DirectoryInitialization] Migration skipped: no app-specific directory")
+            return
+        }
+
+        val oldContents = try {
+            oldDirectory.listFiles()
+        } catch (e: Exception) {
+            Log.error(
+                "[DirectoryInitialization] Migration skipped: cannot list " +
+                    "${oldDirectory.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
+            )
+            return
+        }
         if (oldContents.isNullOrEmpty()) {
+            Log.debug("[DirectoryInitialization] Migration skipped: source directory is empty")
             return
         }
 
         Log.debug(
-            "[DirectoryInitialization] Copying user directory from " +
-                "${oldDirectory.absolutePath} to ${targetDirectory.absolutePath}"
+            "[DirectoryInitialization] Migration started: copying user directory from " +
+                "${oldDirectory.absolutePath} to ${targetDirectory.absolutePath}; " +
+                "already completed: $completedDirs"
         )
-        copyDirectoryRecursively(oldDirectory, targetDirectory)
 
-        preferences.edit {
-            putBoolean(PREF_USER_DIR_COPIED_TO_SHARED, true)
+        val completed = completedDirs.toMutableSet()
+
+        // Config goes first so settings land as early as possible; the rest
+        // follow in name order to keep the sequence deterministic.
+        val orderedContents = oldContents.sortedWith(
+            compareBy({ if (it.name == "Config") 0 else 1 }, { it.name })
+        )
+
+        var allCompleted = true
+        for (child in orderedContents) {
+            if (child.name in completed) {
+                continue
+            }
+
+            if (child.name == "Logs") {
+                // See the comment above: never replace the live session log.
+                completed.add(child.name)
+                preferences.edit {
+                    putStringSet(PREF_USER_DIR_MIGRATION_COMPLETED_DIRS, completed.toSet())
+                }
+                Log.debug("[DirectoryInitialization] Migration: Logs left in place (live log)")
+                continue
+            }
+
+            if (copyDirectoryRecursively(child, File(targetDirectory, child.name))) {
+                completed.add(child.name)
+                preferences.edit {
+                    putStringSet(PREF_USER_DIR_MIGRATION_COMPLETED_DIRS, completed.toSet())
+                }
+                Log.debug("[DirectoryInitialization] Migration: copied ${child.name}")
+            } else {
+                allCompleted = false
+                Log.error(
+                    "[DirectoryInitialization] Migration: ${child.name} did not " +
+                        "copy completely; it will resume on the next launch"
+                )
+            }
+        }
+
+        if (allCompleted) {
+            preferences.edit {
+                putBoolean(PREF_USER_DIR_COPIED_TO_SHARED, true)
+                remove(PREF_USER_DIR_MIGRATION_COMPLETED_DIRS)
+            }
+            Log.debug("[DirectoryInitialization] Migration completed")
+        } else {
+            Log.debug(
+                "[DirectoryInitialization] Migration paused; completed so far: $completed"
+            )
         }
     }
 
-    private fun copyDirectoryRecursively(source: File, target: File) {
+    /**
+     * CryOfAbyssTEAM: recursive copy used by the migration. Returns true
+     * only when the whole tree was copied. Every step is guarded
+     * individually — a SecurityException from a listing or a stream must
+     * degrade to "this entry resumes next launch", never crash or hang the
+     * caller — and mkdirs() results are checked and logged instead of
+     * being silently ignored.
+     */
+    private fun copyDirectoryRecursively(source: File, target: File): Boolean {
         if (source.isDirectory) {
             if (!target.exists()) {
-                target.mkdirs()
+                val created = try {
+                    target.mkdirs()
+                } catch (e: Exception) {
+                    Log.error(
+                        "[DirectoryInitialization] Failed to create " +
+                            "${target.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
+                    )
+                    return false
+                }
+                if (!created && !target.exists()) {
+                    Log.error(
+                        "[DirectoryInitialization] Failed to create " +
+                            target.absolutePath
+                    )
+                    return false
+                }
             }
 
-            val children = source.listFiles() ?: return
-            for (child in children) {
-                copyDirectoryRecursively(child, File(target, child.name))
-            }
-        } else {
-            try {
-                source.inputStream().use { input ->
-                    FileOutputStream(target).use { output ->
-                        copyFile(input, output)
-                    }
-                }
-            } catch (e: IOException) {
+            val children = try {
+                source.listFiles()
+            } catch (e: Exception) {
                 Log.error(
-                    "[DirectoryInitialization] Failed to copy " +
-                        "${source.absolutePath}: ${e.message}"
+                    "[DirectoryInitialization] Failed to list " +
+                        "${source.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
                 )
+                return false
+            } ?: return false
+
+            var allCopied = true
+            for (child in children) {
+                if (!copyDirectoryRecursively(child, File(target, child.name))) {
+                    allCopied = false
+                }
             }
+            return allCopied
+        }
+
+        return try {
+            source.inputStream().use { input ->
+                FileOutputStream(target).use { output ->
+                    copyFile(input, output)
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.error(
+                "[DirectoryInitialization] Failed to copy " +
+                    "${source.absolutePath} (${e.javaClass.simpleName}: ${e.message})"
+            )
+            false
         }
     }
 
