@@ -91,6 +91,15 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             }
         }
 
+        // Open the settings root, where the GameCube Pad and Wiimote controller
+        // settings live. This mirrors the in-game menu's "More controller settings"
+        // entry point (EmulationActivity), which also launches MenuTag.SETTINGS.
+        binding.buttonControls.setOnClickListener {
+            AfterDirectoryInitializationRunner().runWithLifecycle(this) {
+                launchSettingsActivity(MenuTag.SETTINGS)
+            }
+        }
+
         binding.appbarMain.addOnOffsetChangedListener { appBarLayout: AppBarLayout, verticalOffset: Int ->
             if (verticalOffset == 0) {
                 binding.buttonAddDirectory.extend()
