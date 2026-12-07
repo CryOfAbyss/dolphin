@@ -49,6 +49,17 @@
                     android:layout_gravity="center_horizontal" />
 
                 <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/rebuild_credit_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_small"
+                    android:gravity="center_horizontal"
+                    android:text="@string/home_rebuild_credit"
+                    android:textAppearance="@style/TextAppearance.AppCompat.Subhead"
+                    android:textColor="?attr/colorOnSurface"
+                    android:layout_gravity="center_horizontal" />
+
+                <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/version_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
