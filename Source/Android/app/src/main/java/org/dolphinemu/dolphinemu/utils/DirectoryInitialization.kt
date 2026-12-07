@@ -45,6 +45,11 @@ object DirectoryInitialization {
     private lateinit var driverPath: String
     private var usingLegacyUserDirectory = false
 
+    // CryOfAbyssTEAM: SharedPreferences keys for the shared-storage user
+    // directory (see getUserDirectoryPath and migrateUserDirectoryToSharedStorage).
+    private const val PREF_USER_DIR_COPIED_TO_SHARED = "userDirCopiedToShared"
+    private const val PREF_SHARED_STORAGE_PROMPT_DISMISSED = "sharedStoragePromptDismissed"
+
     enum class DirectoryInitializationState {
         NOT_YET_INITIALIZED, INITIALIZING, DOLPHIN_DIRECTORIES_INITIALIZED
     }
@@ -65,6 +70,8 @@ object DirectoryInitialization {
         if (directoryState.value == DirectoryInitializationState.DOLPHIN_DIRECTORIES_INITIALIZED) {
             return
         }
+
+        migrateUserDirectoryToSharedStorage(context)
 
         if (!setDolphinUserDirectory(context)) {
             ContextCompat.getMainExecutor(context).execute {
@@ -90,6 +97,11 @@ object DirectoryInitialization {
         return File(externalPath, "dolphin-emu")
     }
 
+    private fun getSharedUserDirectoryPath(): File? {
+        val externalPath = Environment.getExternalStorageDirectory() ?: return null
+        return File(externalPath, "Dolphin-emu")
+    }
+
     @JvmStatic
     fun getUserDirectoryPath(context: Context?): File? {
         if (context == null) {
@@ -98,6 +110,19 @@ object DirectoryInitialization {
 
         if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) {
             return null
+        }
+
+        // CryOfAbyssTEAM: with All Files Access granted, keep the user
+        // directory in a "Dolphin-emu" folder at the root of shared storage,
+        // where the user can actually open it (the app-specific directory
+        // under Android/data is locked away from file managers). This is
+        // evaluated on every cold start, so granting or revoking the access
+        // takes effect on the next launch. All upstream branches below
+        // remain as fallbacks.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            Environment.isExternalStorageManager()
+        ) {
+            return getSharedUserDirectoryPath()
         }
 
         usingLegacyUserDirectory =
@@ -129,6 +154,112 @@ object DirectoryInitialization {
         NativeLibrary.SetCacheDirectory(cacheDir.path)
 
         return true
+    }
+
+    /**
+     * CryOfAbyssTEAM: one-time copy of the existing user directory from the
+     * app-specific directory (which the user cannot open) to the shared
+     * "Dolphin-emu" folder, the first time the All Files Access branch of
+     * [getUserDirectoryPath] is in effect. Runs before the user directory is
+     * handed to the native code, so the native init finds the copied config
+     * and saves already in place. The old copy is left untouched, and
+     * nothing in the target folder is ever deleted or overwritten: the copy
+     * only runs when the target has no Dolphin config yet, and only the
+     * subdirectories Dolphin itself creates are added next to whatever
+     * files the user already keeps in that folder.
+     */
+    private fun migrateUserDirectoryToSharedStorage(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            !Environment.isExternalStorageManager()
+        ) {
+            return
+        }
+
+        val targetDirectory = getSharedUserDirectoryPath() ?: return
+        if (File(targetDirectory, "Config/Dolphin.ini").exists()) {
+            return
+        }
+
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        if (preferences.getBoolean(PREF_USER_DIR_COPIED_TO_SHARED, false)) {
+            return
+        }
+
+        val oldDirectory = context.getExternalFilesDir(null) ?: return
+        val oldContents = oldDirectory.listFiles()
+        if (oldContents.isNullOrEmpty()) {
+            return
+        }
+
+        Log.debug(
+            "[DirectoryInitialization] Copying user directory from " +
+                "${oldDirectory.absolutePath} to ${targetDirectory.absolutePath}"
+        )
+        copyDirectoryRecursively(oldDirectory, targetDirectory)
+
+        preferences.edit {
+            putBoolean(PREF_USER_DIR_COPIED_TO_SHARED, true)
+        }
+    }
+
+    private fun copyDirectoryRecursively(source: File, target: File) {
+        if (source.isDirectory) {
+            if (!target.exists()) {
+                target.mkdirs()
+            }
+
+            val children = source.listFiles() ?: return
+            for (child in children) {
+                copyDirectoryRecursively(child, File(target, child.name))
+            }
+        } else {
+            try {
+                source.inputStream().use { input ->
+                    FileOutputStream(target).use { output ->
+                        copyFile(input, output)
+                    }
+                }
+            } catch (e: IOException) {
+                Log.error(
+                    "[DirectoryInitialization] Failed to copy " +
+                        "${source.absolutePath}: ${e.message}"
+                )
+            }
+        }
+    }
+
+    /**
+     * CryOfAbyssTEAM: whether the one-time All Files Access prompt should be
+     * shown. The prompt explains that granting the access lets this build
+     * keep its data folder in "Dolphin-emu" on shared storage, where the
+     * user can open it, instead of the locked-away app directory. It is
+     * shown at most once (until answered), never when the access is already
+     * granted, and never on TV.
+     */
+    @JvmStatic
+    fun shouldPromptForSharedStorageAccess(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return false
+        }
+
+        if (Environment.isExternalStorageManager()) {
+            return false
+        }
+
+        if (TvUtil.isLeanback(context)) {
+            return false
+        }
+
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        return !preferences.getBoolean(PREF_SHARED_STORAGE_PROMPT_DISMISSED, false)
+    }
+
+    @JvmStatic
+    fun dismissSharedStoragePrompt(context: Context) {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        preferences.edit {
+            putBoolean(PREF_SHARED_STORAGE_PROMPT_DISMISSED, true)
+        }
     }
 
     private fun extractSysDirectory(context: Context) {

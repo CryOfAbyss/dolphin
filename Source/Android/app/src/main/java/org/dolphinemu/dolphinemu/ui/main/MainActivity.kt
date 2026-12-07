@@ -116,7 +116,14 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         super.onResume()
 
-        if (DirectoryInitialization.shouldStart(this)) {
+        // CryOfAbyssTEAM: while the one-time All Files Access prompt (shown
+        // by MainPresenter.onCreate) is unanswered, hold off initialization.
+        // Answering "Grant" re-enters this method after returning from the
+        // system settings page, and answering "Not now" starts
+        // initialization from the dialog itself.
+        if (DirectoryInitialization.shouldStart(this) &&
+            !DirectoryInitialization.shouldPromptForSharedStorageAccess(this)
+        ) {
             DirectoryInitialization.start(this)
             AfterDirectoryInitializationRunner()
                 .runWithLifecycle(this) {

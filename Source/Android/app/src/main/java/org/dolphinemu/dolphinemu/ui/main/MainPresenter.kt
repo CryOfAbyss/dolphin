@@ -3,11 +3,13 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
@@ -169,6 +171,8 @@ fun onCreate() {
         PermissionsHandler.requestWritePermission(activity)
     }
 
+    showSharedStorageAccessPrompt()
+
     val versionName = BuildConfig.VERSION_NAME
     mainView.setVersionString(versionName)
 
@@ -190,6 +194,48 @@ fun onCreate() {
 
     GameFileCacheManager.isLoading().observe(activity, refreshObserver)
     GameFileCacheManager.isRescanning().observe(activity, refreshObserver)
+}
+
+/**
+ * CryOfAbyssTEAM: one-time prompt offering to keep the data folder in
+ * "Dolphin-emu" on shared storage (see
+ * [DirectoryInitialization.shouldPromptForSharedStorageAccess]). While the
+ * prompt is unanswered, MainActivity holds off directory initialization;
+ * "Grant" opens the system All files access page for this app and
+ * initialization continues when the user returns, and "Not now" starts
+ * initialization right away with the previous behaviour. The app is never
+ * blocked by this prompt.
+ */
+private fun showSharedStorageAccessPrompt() {
+    if (!DirectoryInitialization.shouldPromptForSharedStorageAccess(activity)) {
+        return
+    }
+
+    MaterialAlertDialogBuilder(activity)
+        .setTitle(R.string.shared_storage_access_prompt_title)
+        .setMessage(R.string.shared_storage_access_prompt_message)
+        .setPositiveButton(R.string.shared_storage_access_prompt_grant) { _: DialogInterface?, _: Int ->
+            DirectoryInitialization.dismissSharedStoragePrompt(activity)
+            launchAllFilesAccessSettings()
+        }
+        .setNegativeButton(R.string.shared_storage_access_prompt_not_now) { _: DialogInterface?, _: Int ->
+            DirectoryInitialization.dismissSharedStoragePrompt(activity)
+            DirectoryInitialization.start(activity)
+        }
+        .show()
+}
+
+private fun launchAllFilesAccessSettings() {
+    val appSettingsIntent = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:" + activity.packageName)
+    )
+
+    try {
+        activity.startActivity(appSettingsIntent)
+    } catch (e: ActivityNotFoundException) {
+        activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+    }
 }
 
 fun selectGameFile() {

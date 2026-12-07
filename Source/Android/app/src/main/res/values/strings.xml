@@ -523,6 +523,10 @@
     <string name="home_graphics">Graphics</string>
     <string name="home_controls">Controls</string>
     <string name="home_rebuild_credit">Rebuild By CryOfAbyssTEAM</string>
+    <string name="shared_storage_access_prompt_title">Keep data in the Dolphin-emu folder?</string>
+    <string name="shared_storage_access_prompt_message">With All files access, this build stores its data folder (settings, saves and logs) in Dolphin-emu on your storage, where you can open it, instead of the hidden app folder. Without it, the app works as before.</string>
+    <string name="shared_storage_access_prompt_grant">Grant</string>
+    <string name="shared_storage_access_prompt_not_now">Not now</string>
     <string name="game_file_selected">Game file selected</string>
     <string name="game_file_permission_error">Could not save file access permission. Please pick the game again.</string>
     <string name="select_game_file_first">Pick a game file first</string>
