@@ -6,6 +6,7 @@ import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedCont
 
 enum class MenuTag {
     SETTINGS("settings"),
+    SETTINGS_HOME("settings_home"),
     CONTROLS("controls"),
     CONFIG("config"),
     CONFIG_GENERAL("config_general"),

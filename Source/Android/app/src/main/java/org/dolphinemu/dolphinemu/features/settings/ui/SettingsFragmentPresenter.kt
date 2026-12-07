@@ -288,6 +288,7 @@ class SettingsFragmentPresenter(
         try {
             when (targetMenuTag) {
                 MenuTag.SETTINGS -> addTopLevelSettings(sl)
+                MenuTag.SETTINGS_HOME -> addHomeTopLevelSettings(sl)
                 MenuTag.CONTROLS -> addControlsSettings(sl)
                 MenuTag.CONFIG -> addConfigSettings(sl)
                 MenuTag.CONFIG_GENERAL -> addGeneralSettings(sl)
@@ -354,6 +355,23 @@ class SettingsFragmentPresenter(
         if (settings!!.isWii) {
             sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))
         }
+        sl.add(SubmenuSetting(context, R.string.config, MenuTag.CONFIG))
+
+        // Hotkeys live in Hotkeys.ini and are global, so there is nothing to edit per game.
+        if (gameId.isNullOrEmpty()) {
+            sl.add(SubmenuSetting(context, R.string.hotkey_settings, MenuTag.HOTKEYS))
+        }
+
+        sl.add(HeaderSetting(context, R.string.setting_clear_info, 0))
+    }
+
+    // Decluttered settings root shown when Settings is opened from the phone
+    // home screen's gear: Graphics and the controller settings have their own
+    // shortcut buttons on the home screen, so only Config and Hotkeys remain
+    // here. This is presentation only; the full root (MenuTag.SETTINGS) is
+    // still what the in-game menu and Android TV open, and no setting changes
+    // place or storage.
+    private fun addHomeTopLevelSettings(sl: ArrayList<SettingsItem>) {
         sl.add(SubmenuSetting(context, R.string.config, MenuTag.CONFIG))
 
         // Hotkeys live in Hotkeys.ini and are global, so there is nothing to edit per game.

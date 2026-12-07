@@ -102,7 +102,7 @@ class SettingsFragment : Fragment(), SettingsFragmentView {
         if (titles.containsKey(menuTag)) {
             activityView!!.setToolbarState(
                 getString(titles[menuTag]!!),
-                menuTag != MenuTag.SETTINGS,
+                menuTag != MenuTag.SETTINGS && menuTag != MenuTag.SETTINGS_HOME,
                 menuTag == MenuTag.SETTINGS
             )
         }
@@ -373,6 +373,7 @@ class SettingsFragment : Fragment(), SettingsFragmentView {
 
         init {
             titles[MenuTag.SETTINGS] = R.string.settings
+            titles[MenuTag.SETTINGS_HOME] = R.string.settings
             titles[MenuTag.CONTROLS] = R.string.home_controls
             titles[MenuTag.CONFIG] = R.string.config
             titles[MenuTag.CONFIG_GENERAL] = R.string.general_submenu

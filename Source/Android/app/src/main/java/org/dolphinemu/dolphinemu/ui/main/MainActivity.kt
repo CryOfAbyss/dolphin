@@ -180,7 +180,16 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     }
 
     override fun launchSettingsActivity(menuTag: MenuTag?) {
-        SettingsActivity.launch(this, menuTag)
+        // Entry-point distinction for the settings root: the phone home's
+        // Settings entry (the toolbar gear, via MainPresenter) opens the
+        // decluttered home root, where Graphics and the controller settings
+        // are hidden because they have their own home shortcut buttons. The
+        // full root (MenuTag.SETTINGS) is unchanged and is still what the
+        // in-game menu opens; TvMainActivity has its own
+        // launchSettingsActivity without this mapping, so TV is unaffected.
+        val effectiveTag =
+            if (menuTag == MenuTag.SETTINGS) MenuTag.SETTINGS_HOME else menuTag
+        SettingsActivity.launch(this, effectiveTag)
     }
 
     override fun onRequestPermissionsResult(
