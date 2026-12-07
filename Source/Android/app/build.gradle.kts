@@ -363,6 +363,55 @@ val unpackWiiUiAssets by tasks.registering {
     }
 }
 
+// CryOfAbyssTEAM: custom Classic Controller touch-overlay button art.
+// Ships as a base64 pack (classic_ui/pack.b64) and is unpacked the same
+// way as the GameCube and Wii packs above, replacing the default and
+// pressed images of the Classic A/B/X/Y/L/R/ZL/ZR buttons in every
+// density bucket. The pack's PLUS/MINUS/HOME images are deliberately NOT
+// written here: they are byte-identical to the Wii pack's copies and are
+// installed through the shared wiimote_plus/minus/home resources by the
+// Wii pack (single writer per resource; do not "fix" this omission).
+// The D-Pad, stick, Select and Settings images are not installed (shared
+// whole-cross/stick structure; no overlay slot), same as the other packs.
+val classicOverlayArtTargets = mapOf(
+    "BUTTON_A.png" to listOf("classic_a.png", "classic_a_pressed.png"),
+    "BUTTON_B.png" to listOf("classic_b.png", "classic_b_pressed.png"),
+    "BUTTON_X.png" to listOf("classic_x.png", "classic_x_pressed.png"),
+    "BUTTON_Y.png" to listOf("classic_y.png", "classic_y_pressed.png"),
+    "BUTTON_L.png" to listOf("classic_l.png", "classic_l_pressed.png"),
+    "BUTTON_R.png" to listOf("classic_r.png", "classic_r_pressed.png"),
+    "BUTTON_ZL.png" to listOf("classic_zl.png", "classic_zl_pressed.png"),
+    "BUTTON_ZR.png" to listOf("classic_zr.png", "classic_zr_pressed.png")
+)
+val classicOverlayArtDensities =
+    listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
+
+val unpackClassicUiAssets by tasks.registering {
+    val packFile = file("classic_ui/pack.b64")
+    inputs.file(packFile)
+    doLast {
+        val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+        ZipInputStream(zipBytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val targets = classicOverlayArtTargets[entry.name]
+                if (targets != null) {
+                    val pngBytes = zip.readBytes()
+                    for (target in targets) {
+                        for (density in classicOverlayArtDensities) {
+                            val outFile = file("src/main/res/$density/$target")
+                            if (outFile.parentFile.isDirectory) {
+                                outFile.writeBytes(pngBytes)
+                            }
+                        }
+                    }
+                }
+                entry = zip.nextEntry
+            }
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(unpackGcUiAssets, unpackWiiUiAssets)
+    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets)
 }
