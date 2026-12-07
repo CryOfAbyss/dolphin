@@ -2024,6 +2024,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
     fun resetButtonPlacement() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val orientation = if (isLandscape) "" else "-Portrait"
 
         val controller = effectiveControllerType()
         if (controller == OVERLAY_GAMECUBE) {
@@ -2033,11 +2034,14 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             } else {
                 gcPortraitDefaultOverlay(layoutPrefix())
             }
+            // The default-writers restore positions only; the per-control
+            // size multipliers of this layout must go too, or a resized
+            // button keeps its custom size after a Reset.
+            clearControlSizes(GC_LAYOUT_ELEMENTS, listOf(OVERLAY_GAMECUBE), orientation)
             if (isUndergroundLayout2()) {
                 // The discrete steer/camera buttons have no default-writer
                 // entries; clearing their keys restores the built-in
                 // default positions and sizes.
-                val orientation = if (isLandscape) "" else "-Portrait"
                 val editor = preferences.edit()
                 for (id in UNDERGROUND_BUTTON_IDS) {
                     for (suffix in listOf("-X", "-Y", "-S")) {
@@ -2054,6 +2058,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             } else {
                 wiiClassicPortraitDefaultOverlay()
             }
+            clearControlSizes(
+                CLASSIC_LAYOUT_ELEMENTS,
+                listOf(OVERLAY_WIIMOTE_CLASSIC),
+                orientation
+            )
         } else {
             if (isLandscape) {
                 wiiDefaultOverlay()
@@ -2062,11 +2071,41 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 wiiPortraitDefaultOverlay()
                 wiiOnlyPortraitDefaultOverlay()
             }
+            // All three Wii Remote variants: their getKey forms (plain,
+            // "_O", "_H") are the key forms the editor can have written
+            // this family's sizes under.
+            clearControlSizes(
+                WII_LAYOUT_ELEMENTS,
+                listOf(OVERLAY_WIIMOTE, OVERLAY_WIIMOTE_SIDEWAYS, OVERLAY_WIIMOTE_NUNCHUK),
+                orientation
+            )
         }
         // Registration-preserving: the editor's Reset runs while
         // emulation is live (see refreshControlsForEditor). Resetting
         // positions never changes which controller is registered.
         refreshControls(keepControllerRegistration = controllersRegistered())
+    }
+
+    /**
+     * Removes the per-control size multipliers ("-S" keys) of [ids] at
+     * [orientation]. Reset restores positions by rewriting the defaults,
+     * which never touches the "-S" keys, so without this a resized button
+     * kept its custom size after a Reset. Keys are built exactly as the
+     * size writer builds them (layout prefix + [getKey] with "-S"), once
+     * per controller variant of the family, so every key form the editor
+     * can have written is covered — and the clearing stays inside the
+     * layout scope the position reset just used: Layout 1 never touches
+     * Layout 2 sizes, and the per-game Underground reset never touches
+     * the shared Layout 2.
+     */
+    private fun clearControlSizes(ids: List<Int>, controllers: List<Int>, orientation: String) {
+        val editor = preferences.edit()
+        for (id in ids) {
+            for (controller in controllers) {
+                editor.remove(layoutPrefix() + getKey(id, controller, orientation, "-S"))
+            }
+        }
+        editor.apply()
     }
 
     private fun saveControlPosition(sharedPrefsId: Int, x: Int, y: Int, orientation: String) {
@@ -3329,6 +3368,45 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             ButtonType.BUTTON_UP,
             ButtonType.STICK_MAIN,
             ButtonType.STICK_C
+        )
+
+        // Every positioned element of the Wii Remote overlay family,
+        // across the upright, sideways and Nunchuk key spaces (the
+        // wii/wiiOnly default-writers are the position authority). The
+        // D-Pad is stored under WIIMOTE_UP, or WIIMOTE_RIGHT when the
+        // remote is held sideways.
+        private val WII_LAYOUT_ELEMENTS = listOf(
+            ButtonType.WIIMOTE_BUTTON_A,
+            ButtonType.WIIMOTE_BUTTON_B,
+            ButtonType.WIIMOTE_BUTTON_1,
+            ButtonType.WIIMOTE_BUTTON_2,
+            ButtonType.WIIMOTE_BUTTON_PLUS,
+            ButtonType.WIIMOTE_BUTTON_MINUS,
+            ButtonType.WIIMOTE_BUTTON_HOME,
+            ButtonType.WIIMOTE_UP,
+            ButtonType.WIIMOTE_RIGHT,
+            ButtonType.NUNCHUK_BUTTON_C,
+            ButtonType.NUNCHUK_BUTTON_Z,
+            ButtonType.NUNCHUK_STICK
+        )
+
+        // Every positioned element of the Wii Classic Controller overlay
+        // family. The D-Pad is stored under CLASSIC_DPAD_UP.
+        private val CLASSIC_LAYOUT_ELEMENTS = listOf(
+            ButtonType.CLASSIC_BUTTON_A,
+            ButtonType.CLASSIC_BUTTON_B,
+            ButtonType.CLASSIC_BUTTON_X,
+            ButtonType.CLASSIC_BUTTON_Y,
+            ButtonType.CLASSIC_BUTTON_PLUS,
+            ButtonType.CLASSIC_BUTTON_MINUS,
+            ButtonType.CLASSIC_BUTTON_HOME,
+            ButtonType.CLASSIC_BUTTON_ZL,
+            ButtonType.CLASSIC_BUTTON_ZR,
+            ButtonType.CLASSIC_DPAD_UP,
+            ButtonType.CLASSIC_TRIGGER_L,
+            ButtonType.CLASSIC_TRIGGER_R,
+            ButtonType.CLASSIC_STICK_LEFT,
+            ButtonType.CLASSIC_STICK_RIGHT
         )
 
         private const val DISABLED_GAMECUBE_CONTROLLER = 0
