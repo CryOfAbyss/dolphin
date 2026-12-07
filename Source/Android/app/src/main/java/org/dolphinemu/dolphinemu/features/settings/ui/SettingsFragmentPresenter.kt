@@ -1586,7 +1586,7 @@ class SettingsFragmentPresenter(
     // as quick items; the original submenus (Enhancements, Hacks, Statistics, Advanced,
     // GPU Drivers) follow below them so that every setting stays reachable from this page.
     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
-        sl.add(HeaderSetting(context, R.string.graphics_general, 0))
+        sl.add(HeaderSetting(context, R.string.graphics_quick_settings, 0))
         sl.add(
             StringSingleChoiceSetting(
                 context,
@@ -1608,33 +1608,15 @@ class SettingsFragmentPresenter(
             )
         )
         sl.add(
-            SingleChoiceSetting(
+            SingleChoiceSettingDynamicDescriptions(
                 context,
-                IntSetting.GFX_MSAA,
-                R.string.FSAA,
-                R.string.FSAA_description,
-                R.array.FSAAEntries,
-                R.array.FSAAValues
-            )
-        )
-        sl.add(
-            SingleChoiceSetting(
-                context,
-                IntSetting.GFX_ENHANCE_MAX_ANISOTROPY,
-                R.string.anisotropic_filtering,
-                R.string.anisotropic_filtering_description,
-                R.array.anisotropicFilteringEntries,
-                R.array.anisotropicFilteringValues
-            )
-        )
-        sl.add(
-            SingleChoiceSetting(
-                context,
-                IntSetting.GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
-                R.string.texture_filtering,
-                R.string.texture_filtering_description,
-                R.array.textureFilteringEntries,
-                R.array.textureFilteringValues
+                IntSetting.GFX_SHADER_COMPILATION_MODE,
+                R.string.shader_compilation_mode,
+                0,
+                R.array.shaderCompilationModeEntries,
+                R.array.shaderCompilationModeValues,
+                R.array.shaderCompilationDescriptionEntries,
+                R.array.shaderCompilationDescriptionValues
             )
         )
         sl.add(
@@ -1648,77 +1630,6 @@ class SettingsFragmentPresenter(
             )
         )
         sl.add(
-            SingleChoiceSettingDynamicDescriptions(
-                context,
-                IntSetting.GFX_SHADER_COMPILATION_MODE,
-                R.string.shader_compilation_mode,
-                0,
-                R.array.shaderCompilationModeEntries,
-                R.array.shaderCompilationModeValues,
-                R.array.shaderCompilationDescriptionEntries,
-                R.array.shaderCompilationDescriptionValues
-            )
-        )
-        sl.add(
-            SwitchSetting(
-                context,
-                BooleanSetting.GFX_SHOW_FPS,
-                R.string.show_fps,
-                R.string.show_fps_description
-            )
-        )
-        sl.add(
-            SwitchSetting(
-                context,
-                BooleanSetting.SYSCONF_WIIMOTE_MOTOR,
-                R.string.wiimote_rumble,
-                0
-            )
-        )
-
-        sl.add(HeaderSetting(context, R.string.graphics_more_settings, 0))
-        sl.add(
-            SubmenuSetting(
-                context, R.string.enhancements_submenu, MenuTag.ENHANCEMENTS
-            )
-        )
-        sl.add(
-            SubmenuSetting(
-                context, R.string.hacks_submenu, MenuTag.HACKS
-            )
-        )
-        sl.add(
-            SubmenuSetting(
-                context, R.string.statistics_submenu, MenuTag.STATISTICS
-            )
-        )
-        sl.add(
-            SubmenuSetting(
-                context, R.string.advanced_graphics_submenu, MenuTag.ADVANCED_GRAPHICS
-            )
-        )
-
-        if (this.gpuDriver != null && this.gameId.isNullOrEmpty() && NativeLibrary.IsUninitialized() && GpuDriverHelper.supportsCustomDriverLoading()) {
-            sl.add(
-                SubmenuSetting(
-                    context, R.string.gpu_driver_submenu, MenuTag.GPU_DRIVERS
-                )
-            )
-        }
-    }
-
-    private fun addEnhanceSettings(sl: ArrayList<SettingsItem>) {
-        sl.add(
-            SingleChoiceSetting(
-                context,
-                IntSetting.GFX_EFB_SCALE,
-                R.string.internal_resolution,
-                R.string.internal_resolution_description,
-                R.array.internalResolutionEntries,
-                R.array.internalResolutionValues
-            )
-        )
-        sl.add(
             SingleChoiceSetting(
                 context,
                 IntSetting.GFX_MSAA,
@@ -1726,16 +1637,6 @@ class SettingsFragmentPresenter(
                 R.string.FSAA_description,
                 R.array.FSAAEntries,
                 R.array.FSAAValues
-            )
-        )
-        sl.add(
-            SingleChoiceSetting(
-                context,
-                IntSetting.GFX_ENHANCE_MAX_ANISOTROPY,
-                R.string.anisotropic_filtering,
-                R.string.anisotropic_filtering_description,
-                R.array.anisotropicFilteringEntries,
-                R.array.anisotropicFilteringValues
             )
         )
         sl.add(
@@ -1749,11 +1650,56 @@ class SettingsFragmentPresenter(
             )
         )
         sl.add(
-            SubmenuSetting(
-                context, R.string.color_correction_submenu, MenuTag.COLOR_CORRECTION
+            SingleChoiceSetting(
+                context,
+                IntSetting.GFX_ENHANCE_MAX_ANISOTROPY,
+                R.string.anisotropic_filtering,
+                R.string.anisotropic_filtering_description,
+                R.array.anisotropicFilteringEntries,
+                R.array.anisotropicFilteringValues
+            )
+        )
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.GFX_SHOW_FPS,
+                R.string.show_fps,
+                R.string.show_fps_description
             )
         )
 
+        sl.add(HeaderSetting(context, R.string.more_graphics_settings, 0))
+        sl.add(
+            SubmenuSetting(
+                context, R.string.hacks_submenu, MenuTag.HACKS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.enhancements_submenu, MenuTag.ENHANCEMENTS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.advanced_graphics_submenu, MenuTag.ADVANCED_GRAPHICS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.statistics_submenu, MenuTag.STATISTICS
+            )
+        )
+
+        if (this.gpuDriver != null && this.gameId.isNullOrEmpty() && NativeLibrary.IsUninitialized() && GpuDriverHelper.supportsCustomDriverLoading()) {
+            sl.add(
+                SubmenuSetting(
+                    context, R.string.gpu_driver_submenu, MenuTag.GPU_DRIVERS
+                )
+            )
+        }
+    }
+
+    private fun addEnhanceSettings(sl: ArrayList<SettingsItem>) {
         val stereoModeValue = IntSetting.GFX_STEREO_MODE.int
         val anaglyphMode = 3
         val shaderList =
@@ -1827,6 +1773,11 @@ class SettingsFragmentPresenter(
                 BooleanSetting.GFX_WIDESCREEN_HACK,
                 R.string.wide_screen_hack,
                 R.string.wide_screen_hack_description
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.color_correction_submenu, MenuTag.COLOR_CORRECTION
             )
         )
 
@@ -2016,14 +1967,6 @@ class SettingsFragmentPresenter(
     }
 
     private fun addStatisticsSettings(sl: ArrayList<SettingsItem>) {
-        sl.add(
-            SwitchSetting(
-                context,
-                BooleanSetting.GFX_SHOW_FPS,
-                R.string.show_fps,
-                R.string.show_fps_description
-            )
-        )
         sl.add(
             SwitchSetting(
                 context,
