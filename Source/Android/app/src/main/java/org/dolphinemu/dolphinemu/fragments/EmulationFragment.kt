@@ -218,7 +218,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val editorBar = binding.editorBar
         editorBar?.post {
             inputOverlay?.editTopInset = editorBar.height
-            inputOverlay?.refreshControls()
+            // Registration-preserving rebuild: entering the editor does
+            // not pause emulation (the in-game menu never pauses the
+            // game), and the full unregister/register cycle races the
+            // emulation thread's input polling (see
+            // InputOverlay.refreshControlsForEditor).
+            inputOverlay?.refreshControlsForEditor()
         }
         updateEditorBarLabels()
         updateDoneButtonLabel()
@@ -230,7 +235,9 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         inputOverlay?.editTopInset = 0
         inputOverlay?.editMode = false
         inputOverlay?.editResizeMode = false
-        inputOverlay?.refreshControls()
+        // Registration-preserving, like entering the editor: emulation
+        // is still live and unpaused here.
+        inputOverlay?.refreshControlsForEditor()
     }
 
     // CryOfAbyssTEAM: the bar's Layout button switches the GameCube

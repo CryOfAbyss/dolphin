@@ -662,7 +662,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 clearResizeTarget()
                 // Rebuild so the resized control is re-rendered crisply at
                 // its new size instead of the stretched preview bounds.
-                refreshControls()
+                // Registration-preserving: editing runs while emulation
+                // is live (see refreshControlsForEditor).
+                refreshControls(keepControllerRegistration = controllersRegistered())
                 return true
             }
 
@@ -671,7 +673,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     return false
                 }
                 clearResizeTarget()
-                refreshControls()
+                refreshControls(keepControllerRegistration = controllersRegistered())
                 return true
             }
         }
@@ -1637,6 +1639,24 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     }
 
     /**
+     * CryOfAbyssTEAM: rebuilds the drawables for the overlay editor
+     * (entering/exiting the editor, resetting the placement, finishing a
+     * resize drag). Those flows run while emulation is live and unpaused
+     * — the in-game menu does not pause the game — so they must not
+     * churn the native controller registration: unregistering/registering
+     * swaps ControllerEmu's input-override std::function with no lock
+     * while the emulation thread is invoking it to poll inputs, the same
+     * race the Dual Layout switch fix removed (see the refreshControls
+     * overload below). A placement rebuild never changes which controller
+     * is registered, so an existing registration is preserved; if none is
+     * in place yet, the full registering rebuild runs, exactly like
+     * setActiveLayout.
+     */
+    fun refreshControlsForEditor() {
+        refreshControls(keepControllerRegistration = controllersRegistered())
+    }
+
+    /**
      * Rebuilds the overlay drawables. When [keepControllerRegistration] is
      * true, the native input-override registration is left completely
      * untouched. That matters for callers that run while emulation is
@@ -1647,7 +1667,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * to poll inputs — swapping it mid-game is a data race that crashes
      * the process. A layout switch never changes which controller is
      * registered (that depends only on the controller settings), so it
-     * must not churn the registration. Every other caller keeps the full
+     * must not churn the registration. The overlay editor's rebuilds
+     * (refreshControlsForEditor and the internal placement/resize
+     * rebuilds) preserve it for the same reason: the in-game menu does
+     * not pause emulation. Every other caller keeps the full
      * unregister/register cycle; those flows all run while emulation is
      * paused or not started.
      */
@@ -2040,7 +2063,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 wiiOnlyPortraitDefaultOverlay()
             }
         }
-        refreshControls()
+        // Registration-preserving: the editor's Reset runs while
+        // emulation is live (see refreshControlsForEditor). Resetting
+        // positions never changes which controller is registered.
+        refreshControls(keepControllerRegistration = controllersRegistered())
     }
 
     private fun saveControlPosition(sharedPrefsId: Int, x: Int, y: Int, orientation: String) {
