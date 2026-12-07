@@ -66,9 +66,20 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * Layout 1 uses the historical SharedPreferences keys; Layout 2 uses the
      * same keys with an "L2-" prefix. Visibility, scale and opacity are shared
      * between the two layouts.
+     *
+     * Per-game Layout 2: while NFS Underground (GUNE69) is running, Layout 2
+     * resolves to that game's own "UG-L2-" key space instead of the shared
+     * one, so the user can keep a dedicated layout for this game. Layout 1
+     * stays global, and every other game keeps the shared Layout 2.
      */
     var activeLayout = 1
         private set
+
+    // Resolved lazily from NativeLibrary on first use and cached for the
+    // rest of the session (one InputOverlay serves exactly one game). Stays
+    // null while the game metadata is not available yet, so an early call
+    // can never lock in a wrong answer.
+    private var undergroundRunning: Boolean? = null
 
     private val preferences: SharedPreferences
         get() =
@@ -1170,23 +1181,47 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     }
 
     /**
-     * Seeds Layout 2 with a copy of Layout 1 the first time Layout 2 is used
-     * for a given orientation. Copies every positioned element of the
-     * GameCube family; users who never switch never get the extra keys.
+     * Seeds the active Layout 2 key space with a copy of an existing layout
+     * the first time it is used for a given orientation. The shared Layout 2
+     * copies Layout 1; NFS Underground's per-game Layout 2 copies the shared
+     * Layout 2 when it exists and Layout 1 otherwise. Copies every
+     * positioned element of the GameCube family; users who never switch
+     * never get the extra keys.
      */
     private fun ensureLayout2Copied(orientation: String) {
+        val targetPrefix = layoutPrefix()
         val anchorKey =
-            LAYOUT_2_PREFIX + getKey(ButtonType.BUTTON_A, OVERLAY_GAMECUBE, orientation, "-X")
+            targetPrefix + getKey(ButtonType.BUTTON_A, OVERLAY_GAMECUBE, orientation, "-X")
         if (preferences.contains(anchorKey)) {
             return
         }
+        val sourcePrefix =
+            if (targetPrefix == UNDERGROUND_LAYOUT_2_PREFIX &&
+                preferences.contains(
+                    LAYOUT_2_PREFIX +
+                        getKey(ButtonType.BUTTON_A, OVERLAY_GAMECUBE, orientation, "-X")
+                )
+            ) {
+                LAYOUT_2_PREFIX
+            } else {
+                ""
+            }
+        copyGameCubeLayout(sourcePrefix, targetPrefix, orientation)
+    }
+
+    private fun copyGameCubeLayout(
+        sourcePrefix: String,
+        targetPrefix: String,
+        orientation: String
+    ) {
         val editor = preferences.edit()
         for (id in GC_LAYOUT_ELEMENTS) {
             for (suffix in listOf("-X", "-Y")) {
-                val sourceKey = getKey(id, OVERLAY_GAMECUBE, orientation, suffix)
+                val key = getKey(id, OVERLAY_GAMECUBE, orientation, suffix)
+                val sourceKey = sourcePrefix + key
                 if (preferences.contains(sourceKey)) {
                     editor.putFloat(
-                        LAYOUT_2_PREFIX + sourceKey,
+                        targetPrefix + key,
                         preferences.getFloat(sourceKey, 0f)
                     )
                 }
@@ -2485,6 +2520,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         private const val LAYOUT_2_PREFIX = "L2-"
         private const val LAYOUT_TOGGLE_ID = -1
 
+        // Per-game Layout 2 for NFS Underground (GameCube, USA): while this
+        // game runs, Layout 2 keys live under their own prefix so they never
+        // mix with the shared Layout 2 of the other games.
+        private const val UNDERGROUND_GAME_ID = "GUNE69"
+        private const val UNDERGROUND_LAYOUT_2_PREFIX = "UG-L2-"
+
         // Every positioned element of the GameCube overlay family, used to
         // seed Layout 2 from Layout 1. The D-Pad is stored under BUTTON_UP.
         private val GC_LAYOUT_ELEMENTS = listOf(
@@ -2596,7 +2637,25 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             }
     }
 
-    private fun layoutPrefix(): String = if (activeLayout == 2) LAYOUT_2_PREFIX else ""
+    private fun layoutPrefix(): String = when {
+        activeLayout != 2 -> ""
+        isUndergroundRunning() -> UNDERGROUND_LAYOUT_2_PREFIX
+        else -> LAYOUT_2_PREFIX
+    }
+
+    /**
+     * True while the running game is NFS Underground (GameCube, USA,
+     * GUNE69). The id comes from the native side
+     * ([NativeLibrary.GetCurrentGameID] — the same id Dolphin uses for
+     * per-game settings). If no game metadata is available yet, this
+     * returns false without caching, so the shared Layout 2 is used until
+     * the game is known.
+     */
+    private fun isUndergroundRunning(): Boolean {
+        undergroundRunning?.let { return it }
+        val gameId = runCatching { NativeLibrary.GetCurrentGameID() }.getOrNull() ?: return false
+        return (gameId == UNDERGROUND_GAME_ID).also { undergroundRunning = it }
+    }
 
     private fun getXKey(sharedPrefsId: Int, controller: Int, orientation: String): String =
         layoutPrefix() + getKey(sharedPrefsId, controller, orientation, "-X")
