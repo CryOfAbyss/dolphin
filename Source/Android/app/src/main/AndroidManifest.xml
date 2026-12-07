@@ -55,6 +55,7 @@
 
         <activity
             android:name=".ui.main.MainActivity"
+            android:screenOrientation="landscape"
             android:exported="true"
             android:theme="@style/Theme.Dolphin.Splash.Main">
 
@@ -81,6 +82,7 @@
 
         <activity
             android:name=".features.settings.ui.SettingsActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:configChanges="orientation|screenSize"
             android:theme="@style/Theme.Dolphin.Main"
@@ -88,6 +90,7 @@
 
         <activity
             android:name=".features.cheats.ui.CheatsActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main"
             android:label="@string/cheats"/>
@@ -100,6 +103,7 @@
 
         <activity
             android:name=".activities.CustomFilePickerActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:label="@string/app_name_suffixed"
             android:theme="@style/Theme.Dolphin.FilePicker">
@@ -125,27 +129,32 @@
 
         <activity
             android:name=".activities.ConvertActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main" />
 
         <activity
             android:name=".activities.UserDataActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:label="@string/user_data_submenu"
             android:theme="@style/Theme.Dolphin.Main" />
 
         <activity
             android:name=".features.netplay.ui.NetplaySetupActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main" />
 
         <activity
             android:name=".features.netplay.ui.NetplayActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main" />
 
         <activity
             android:name=".features.riivolution.ui.RiivolutionBootActivity"
+            android:screenOrientation="landscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main" />
 
