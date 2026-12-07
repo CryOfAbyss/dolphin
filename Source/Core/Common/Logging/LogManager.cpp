@@ -23,8 +23,11 @@
 
 namespace Common::Log
 {
+// CryOfAbyssTEAM: file logging is on by default so users always have a log to
+// share when troubleshooting (Logs/dolphin.log in the user directory). This is
+// only the default; a value stored in Logger.ini still wins.
 const Config::Info<bool> LOGGER_WRITE_TO_FILE{{Config::System::Logger, "Options", "WriteToFile"},
-                                              false};
+                                              true};
 const Config::Info<bool> LOGGER_WRITE_TO_CONSOLE{
     {Config::System::Logger, "Options", "WriteToConsole"}, true};
 const Config::Info<bool> LOGGER_WRITE_TO_WINDOW{
@@ -167,7 +170,7 @@ LogManager::LogManager()
   for (auto& container : m_log)
   {
     container.m_enable = Config::Get(
-        Config::Info<bool>{{Config::System::Logger, "Logs", container.m_short_name}, false});
+        Config::Info<bool>{{Config::System::Logger, "Logs", container.m_short_name}, true});
   }
 
   m_path_cutoff_point = DeterminePathCutOffPoint();

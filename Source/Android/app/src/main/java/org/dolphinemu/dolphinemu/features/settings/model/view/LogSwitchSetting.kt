@@ -14,7 +14,7 @@ class LogSwitchSetting(
         Settings.FILE_LOGGER,
         Settings.SECTION_LOGGER_LOGS,
         key,
-        false
+        true
     ),
     title,
     description

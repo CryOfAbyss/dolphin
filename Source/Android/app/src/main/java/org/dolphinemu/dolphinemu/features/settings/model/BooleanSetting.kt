@@ -897,7 +897,7 @@ enum class BooleanSetting(
         Settings.FILE_LOGGER,
         Settings.SECTION_LOGGER_OPTIONS,
         "WriteToFile",
-        false
+        true
     ),
     ACHIEVEMENTS_ENABLED(
         Settings.FILE_ACHIEVEMENTS,
