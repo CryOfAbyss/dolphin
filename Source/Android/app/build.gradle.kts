@@ -84,7 +84,8 @@ android {
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
         debug {
-            resValue("string", "app_name_suffixed", "Dolphin Debug")
+            // CryOfAbyssTEAM: keep the installed app name clean (no "Debug").
+            resValue("string", "app_name_suffixed", "Dolphin Emulator")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true
@@ -123,6 +124,17 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true
+    }
+}
+
+// CryOfAbyssTEAM: brand the debug APK file name. The workflow uploads
+// build/outputs/apk/debug/*.apk, so this fixed name is picked up as-is.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { output ->
+            (output as com.android.build.api.variant.impl.VariantOutputImpl)
+                .outputFileName.set("Dolphin-CryOfAbyssTEAM.apk")
+        }
     }
 }
 
