@@ -310,6 +310,59 @@ val unpackGcUiAssets by tasks.registering {
     }
 }
 
+// CryOfAbyssTEAM: custom Wii Remote + Nunchuk touch-overlay button art.
+// Ships as a base64 pack (wii_ui/pack.b64) like the GameCube art above and
+// is unpacked the same way, replacing the default and pressed images of
+// the Wii Remote A/B/1/2/+/-/Home and Nunchuk C/Z buttons in every density
+// bucket. The D-Pad and Nunchuk stick images in the pack do not match the
+// structure of the shared stock resources (one whole-cross D-Pad image;
+// separate stick ring and knob images) and are not installed; this pack is
+// the designated owner of the shared gcwii_dpad*/gcwii_joystick* targets
+// once revised art for them exists. Select and Settings have no slot in
+// the Wii overlays. The wiimote_plus/minus/home resources replaced here
+// are shared with the Classic overlay, so this pack also skins the
+// Classic +/-/Home buttons (single writer: the Classic pack never writes
+// them, even though it carries byte-identical copies).
+val wiiOverlayArtTargets = mapOf(
+    "BUTTON_A.png" to listOf("wiimote_a.png", "wiimote_a_pressed.png"),
+    "BUTTON_B.png" to listOf("wiimote_b.png", "wiimote_b_pressed.png"),
+    "BUTTON_1.png" to listOf("wiimote_one.png", "wiimote_one_pressed.png"),
+    "BUTTON_2.png" to listOf("wiimote_two.png", "wiimote_two_pressed.png"),
+    "BUTTON_PLUS.png" to listOf("wiimote_plus.png", "wiimote_plus_pressed.png"),
+    "BUTTON_MINUS.png" to listOf("wiimote_minus.png", "wiimote_minus_pressed.png"),
+    "BUTTON_HOME.png" to listOf("wiimote_home.png", "wiimote_home_pressed.png"),
+    "BUTTON_C.png" to listOf("nunchuk_c.png", "nunchuk_c_pressed.png"),
+    "BUTTON_Z.png" to listOf("nunchuk_z.png", "nunchuk_z_pressed.png")
+)
+val wiiOverlayArtDensities =
+    listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
+
+val unpackWiiUiAssets by tasks.registering {
+    val packFile = file("wii_ui/pack.b64")
+    inputs.file(packFile)
+    doLast {
+        val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+        ZipInputStream(zipBytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val targets = wiiOverlayArtTargets[entry.name]
+                if (targets != null) {
+                    val pngBytes = zip.readBytes()
+                    for (target in targets) {
+                        for (density in wiiOverlayArtDensities) {
+                            val outFile = file("src/main/res/$density/$target")
+                            if (outFile.parentFile.isDirectory) {
+                                outFile.writeBytes(pngBytes)
+                            }
+                        }
+                    }
+                }
+                entry = zip.nextEntry
+            }
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(unpackGcUiAssets)
+    dependsOn(unpackGcUiAssets, unpackWiiUiAssets)
 }
