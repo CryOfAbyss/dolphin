@@ -979,7 +979,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         infinityBinding.figureManager.adapter?.notifyItemChanged(position)
     }
 
-    private fun resetOverlay() {
+    // CryOfAbyssTEAM: internal (not private) so the editor top bar in
+    // EmulationFragment can offer the same confirmed reset.
+    fun resetOverlay() {
         val builder = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.emulation_touch_overlay_reset))
         // CryOfAbyssTEAM Dual Layout: on the GameCube overlay the reset only

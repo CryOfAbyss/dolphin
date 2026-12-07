@@ -1,35 +1,84 @@
-<FrameLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/layout_emulation"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:keepScreenOn="true"
     tools:context="org.dolphinemu.dolphinemu.fragments.EmulationFragment">
 
-    <!-- This is what everything is rendered to during emulation -->
-    <SurfaceView
-        android:id="@+id/surface_emulation"
-        android:layout_height="match_parent"
+    <!-- CryOfAbyssTEAM: PPSSPP-style editor top bar. Hidden outside the
+         overlay editor; while editing it takes space at the top and the
+         emulation area below it shrinks, so no control is ever hidden
+         behind the panel. -->
+    <LinearLayout
+        android:id="@+id/editor_bar"
         android:layout_width="match_parent"
-        android:focusable="false"
-        android:focusableInTouchMode="false" />
-
-    <!-- This is the onscreen input overlay -->
-    <org.dolphinemu.dolphinemu.overlay.InputOverlay
-        android:id="@+id/surface_input_overlay"
-        android:layout_height="match_parent"
-        android:layout_width="match_parent"
-        android:focusable="true"
-        android:focusableInTouchMode="true" />
-
-    <Button
-        android:id="@+id/done_control_config"
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:background="#FF202124"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:padding="@dimen/spacing_small"
-        android:text="@string/emulation_done"
-        android:visibility="gone" />
+        android:visibility="gone">
 
-</FrameLayout>
+        <Button
+            android:id="@+id/editor_layout_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_layout" />
+
+        <Button
+            android:id="@+id/editor_move_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_move" />
+
+        <Button
+            android:id="@+id/editor_resize_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_resize" />
+
+        <Button
+            android:id="@+id/editor_reset_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_touch_overlay_reset" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/done_control_config"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/spacing_small"
+            android:text="@string/emulation_done" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- This is what everything is rendered to during emulation -->
+        <SurfaceView
+            android:id="@+id/surface_emulation"
+            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:focusable="false"
+            android:focusableInTouchMode="false" />
+
+        <!-- This is the onscreen input overlay -->
+        <org.dolphinemu.dolphinemu.overlay.InputOverlay
+            android:id="@+id/surface_input_overlay"
+            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+    </FrameLayout>
+
+</LinearLayout>

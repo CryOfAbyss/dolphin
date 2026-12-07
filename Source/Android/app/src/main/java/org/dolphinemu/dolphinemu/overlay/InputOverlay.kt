@@ -54,6 +54,34 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     private val gcPadRegistered = BooleanArray(4)
     private val wiimoteRegistered = BooleanArray(4)
     var editMode = false
+
+    /**
+     * CryOfAbyssTEAM: PPSSPP-style editor modes. While editing, this selects
+     * what a drag does: false = Move (reposition, the stock behaviour),
+     * true = Resize (dragging a control changes its size). Toggled from the
+     * mode button next to Done in the editor (EmulationFragment); the
+     * fragment resets it to Move every time editing starts.
+     */
+    var editResizeMode = false
+
+    private var resizeButton: InputOverlayDrawableButton? = null
+    private var resizeDpad: InputOverlayDrawableDpad? = null
+    private var resizeJoystick: InputOverlayDrawableJoystick? = null
+    private var resizeStartBounds = Rect()
+    private var resizeStartDistance = 1f
+    private var resizeStartMultiplier = 1f
+    private var resizeCurrentMultiplier = 1f
+
+    /**
+     * CryOfAbyssTEAM: height in pixels of the editor top bar. While the
+     * editor is open, the bar (which lives outside this view, in
+     * EmulationFragment's layout) shrinks this view, so stored positions —
+     * which live in full-screen game space — are rendered as a
+     * proportional replica that fits below the bar: no control is ever
+     * hidden behind the bar, every control stays reachable, and positions
+     * convert back to game space on save. Zero outside the editor.
+     */
+    var editTopInset = 0
     private var controllerType = -1
     private var controllerIndex = 0
     private var buttonBeingConfigured: InputOverlayDrawableButton? = null
@@ -416,6 +444,190 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         return true
     }
 
+    /**
+     * Resize-mode editing (PPSSPP-style): dragging a control scales it
+     * around its centre — the further the finger moves from the centre,
+     * the bigger the control gets. During the drag only the drawable's
+     * bounds are stretched as a preview; on release the size multiplier is
+     * persisted and the overlay is rebuilt so the control is re-rendered
+     * crisply at its new size.
+     */
+    private fun onTouchWhileResizing(event: MotionEvent, orientation: String): Boolean {
+        val pointerIndex = event.actionIndex
+        val fingerX = event.getX(pointerIndex).toInt()
+        val fingerY = event.getY(pointerIndex).toInt()
+
+        when (event.action and MotionEvent.ACTION_MASK) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Same hit order as move mode: layout toggle, menu gear,
+                // buttons, D-Pads, joysticks.
+                val toggle = layoutToggle
+                if (toggle != null && toggle.bounds.contains(fingerX, fingerY)) {
+                    beginResize(
+                        toggle.bounds,
+                        sharedScaleMultiplier(LAYOUT_TOGGLE_ID, orientation),
+                        fingerX, fingerY
+                    )
+                    resizeButton = toggle
+                    return true
+                }
+                val gear = menuButton
+                if (gear != null && gear.bounds.contains(fingerX, fingerY)) {
+                    beginResize(
+                        gear.bounds,
+                        sharedScaleMultiplier(MENU_BUTTON_ID, orientation),
+                        fingerX, fingerY
+                    )
+                    resizeButton = gear
+                    return true
+                }
+                for (button in overlayButtons) {
+                    if (button.bounds.contains(fingerX, fingerY)) {
+                        beginResize(
+                            button.bounds,
+                            controlScaleMultiplier(button.legacyId, orientation),
+                            fingerX, fingerY
+                        )
+                        resizeButton = button
+                        return true
+                    }
+                }
+                for (dpad in overlayDpads) {
+                    if (dpad.bounds.contains(fingerX, fingerY)) {
+                        beginResize(
+                            dpad.bounds,
+                            controlScaleMultiplier(dpad.legacyId, orientation),
+                            fingerX, fingerY
+                        )
+                        resizeDpad = dpad
+                        return true
+                    }
+                }
+                for (joystick in overlayJoysticks) {
+                    if (joystick.bounds.contains(fingerX, fingerY)) {
+                        beginResize(
+                            joystick.bounds,
+                            controlScaleMultiplier(joystick.legacyId, orientation),
+                            fingerX, fingerY
+                        )
+                        resizeJoystick = joystick
+                        return true
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (resizeButton == null && resizeDpad == null && resizeJoystick == null) {
+                    return false
+                }
+                val distance = Math.hypot(
+                    (fingerX - resizeStartBounds.centerX()).toDouble(),
+                    (fingerY - resizeStartBounds.centerY()).toDouble()
+                ).toFloat()
+                resizeCurrentMultiplier =
+                    (resizeStartMultiplier * distance / resizeStartDistance)
+                        .coerceIn(MIN_SCALE_MULTIPLIER, MAX_SCALE_MULTIPLIER)
+                val newBounds =
+                    scaledBounds(resizeStartBounds, resizeCurrentMultiplier / resizeStartMultiplier)
+                resizeButton?.setBounds(
+                    newBounds.left, newBounds.top, newBounds.right, newBounds.bottom
+                )
+                resizeDpad?.setBounds(
+                    newBounds.left, newBounds.top, newBounds.right, newBounds.bottom
+                )
+                resizeJoystick?.let { it.bounds = Rect(newBounds) }
+                invalidate()
+                return true
+            }
+
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_POINTER_UP -> {
+                val button = resizeButton
+                val dpad = resizeDpad
+                val joystick = resizeJoystick
+                if (button == null && dpad == null && joystick == null) {
+                    return false
+                }
+                when {
+                    button != null && button === layoutToggle ->
+                        saveSharedScaleMultiplier(
+                            LAYOUT_TOGGLE_ID, orientation, resizeCurrentMultiplier
+                        )
+
+                    button != null && button === menuButton ->
+                        saveSharedScaleMultiplier(
+                            MENU_BUTTON_ID, orientation, resizeCurrentMultiplier
+                        )
+
+                    button != null ->
+                        saveControlScaleMultiplier(
+                            button.legacyId, orientation, resizeCurrentMultiplier
+                        )
+
+                    dpad != null ->
+                        saveControlScaleMultiplier(
+                            dpad.legacyId, orientation, resizeCurrentMultiplier
+                        )
+
+                    joystick != null ->
+                        saveControlScaleMultiplier(
+                            joystick.legacyId, orientation, resizeCurrentMultiplier
+                        )
+                }
+                clearResizeTarget()
+                // Rebuild so the resized control is re-rendered crisply at
+                // its new size instead of the stretched preview bounds.
+                refreshControls()
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                if (resizeButton == null && resizeDpad == null && resizeJoystick == null) {
+                    return false
+                }
+                clearResizeTarget()
+                refreshControls()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun beginResize(bounds: Rect, currentMultiplier: Float, fingerX: Int, fingerY: Int) {
+        resizeStartBounds = Rect(bounds)
+        // A finger landing (almost) exactly on the centre would make the
+        // drag ratio explode; floor the start distance.
+        resizeStartDistance = maxOf(
+            Math.hypot(
+                (fingerX - bounds.centerX()).toDouble(),
+                (fingerY - bounds.centerY()).toDouble()
+            ).toFloat(),
+            10f
+        )
+        resizeStartMultiplier = currentMultiplier
+        resizeCurrentMultiplier = currentMultiplier
+    }
+
+    private fun scaledBounds(bounds: Rect, ratio: Float): Rect {
+        val newWidth = (bounds.width() * ratio).toInt()
+        val newHeight = (bounds.height() * ratio).toInt()
+        val centerX = bounds.centerX()
+        val centerY = bounds.centerY()
+        return Rect(
+            centerX - newWidth / 2,
+            centerY - newHeight / 2,
+            centerX + newWidth / 2,
+            centerY + newHeight / 2
+        )
+    }
+
+    private fun clearResizeTarget() {
+        resizeButton = null
+        resizeDpad = null
+        resizeJoystick = null
+    }
+
     fun onTouchWhileEditing(event: MotionEvent): Boolean {
         val pointerIndex = event.actionIndex
         val fingerPositionX = event.getX(pointerIndex).toInt()
@@ -423,6 +635,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val orientation =
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "-Portrait" else ""
+
+        if (editResizeMode) {
+            return onTouchWhileResizing(event, orientation)
+        }
 
         // The Dual Layout switch is hit-tested first in edit mode too, so it
         // can be dragged like any other control. Its position is shared by
@@ -1333,6 +1549,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         var scale = 0.125f
         scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
         scale /= 100f
+        scale *= sharedScaleMultiplier(LAYOUT_TOGGLE_ID, orientation)
+        scale *= editScaleFactor()
 
         val bitmap = resizeBitmap(
             context,
@@ -1345,14 +1563,18 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         val metrics = resources.displayMetrics
         val defaultX = (metrics.widthPixels - toggle.width) / 2
         val defaultY = (metrics.heightPixels * 0.02f).toInt()
-        val drawableX = preferences.getFloat(
-            LAYOUT_TOGGLE_ID.toString() + orientation + "-X",
-            defaultX.toFloat()
-        ).toInt()
-        val drawableY = preferences.getFloat(
-            LAYOUT_TOGGLE_ID.toString() + orientation + "-Y",
-            defaultY.toFloat()
-        ).toInt()
+        val toggleKeyX = LAYOUT_TOGGLE_ID.toString() + orientation + "-X"
+        val toggleKeyY = LAYOUT_TOGGLE_ID.toString() + orientation + "-Y"
+        val drawableX = if (preferences.contains(toggleKeyX)) {
+            toViewX(preferences.getFloat(toggleKeyX, 0f)).toInt()
+        } else {
+            defaultX
+        }
+        val drawableY = if (preferences.contains(toggleKeyY)) {
+            toViewY(preferences.getFloat(toggleKeyY, 0f)).toInt()
+        } else {
+            defaultY
+        }
 
         toggle.setBounds(drawableX, drawableY, drawableX + toggle.width, drawableY + toggle.height)
         toggle.setPosition(drawableX, drawableY)
@@ -1364,8 +1586,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // Deliberately bypasses the layout-aware key functions: the toggle's
         // position is one and the same in Layout 1 and Layout 2.
         preferences.edit()
-            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-X", x.toFloat())
-            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-Y", y.toFloat())
+            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-X", toStoredX(x.toFloat()))
+            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-Y", toStoredY(y.toFloat()))
             .apply()
     }
 
@@ -1381,6 +1603,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         var scale = 0.125f
         scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
         scale /= 100f
+        scale *= sharedScaleMultiplier(MENU_BUTTON_ID, orientation)
+        scale *= editScaleFactor()
 
         val bitmap = resizeBitmap(
             context,
@@ -1393,14 +1617,18 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         val metrics = resources.displayMetrics
         val defaultX = (metrics.widthPixels * 0.02f).toInt()
         val defaultY = (metrics.heightPixels * 0.02f).toInt()
-        val drawableX = preferences.getFloat(
-            MENU_BUTTON_ID.toString() + orientation + "-X",
-            defaultX.toFloat()
-        ).toInt()
-        val drawableY = preferences.getFloat(
-            MENU_BUTTON_ID.toString() + orientation + "-Y",
-            defaultY.toFloat()
-        ).toInt()
+        val gearKeyX = MENU_BUTTON_ID.toString() + orientation + "-X"
+        val gearKeyY = MENU_BUTTON_ID.toString() + orientation + "-Y"
+        val drawableX = if (preferences.contains(gearKeyX)) {
+            toViewX(preferences.getFloat(gearKeyX, 0f)).toInt()
+        } else {
+            defaultX
+        }
+        val drawableY = if (preferences.contains(gearKeyY)) {
+            toViewY(preferences.getFloat(gearKeyY, 0f)).toInt()
+        } else {
+            defaultY
+        }
 
         button.setBounds(drawableX, drawableY, drawableX + button.width, drawableY + button.height)
         button.setPosition(drawableX, drawableY)
@@ -1413,8 +1641,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // layout toggle: the gear's position is one and the same in
         // Layout 1 and Layout 2.
         preferences.edit()
-            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-X", x.toFloat())
-            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-Y", y.toFloat())
+            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-X", toStoredX(x.toFloat()))
+            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-Y", toStoredY(y.toFloat()))
             .apply()
     }
 
@@ -1473,8 +1701,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
     private fun saveControlPosition(sharedPrefsId: Int, x: Int, y: Int, orientation: String) {
         preferences.edit()
-            .putFloat(getXKey(sharedPrefsId, controllerType, orientation), x.toFloat())
-            .putFloat(getYKey(sharedPrefsId, controllerType, orientation), y.toFloat())
+            .putFloat(getXKey(sharedPrefsId, controllerType, orientation), toStoredX(x.toFloat()))
+            .putFloat(getYKey(sharedPrefsId, controllerType, orientation), toStoredY(y.toFloat()))
             .apply()
     }
 
@@ -1559,6 +1787,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
         scale /= 100f
+        scale *= controlScaleMultiplier(legacyId, orientation)
+        scale *= editScaleFactor()
 
         // Initialize the InputOverlayDrawableButton.
         val defaultStateBitmap =
@@ -1578,9 +1808,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // The X and Y coordinates of the InputOverlayDrawableButton on the InputOverlay.
         // These were set in the input overlay configuration menu.
         val drawableX =
-            preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewX(preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
         val drawableY =
-            preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewY(preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
 
         val width = overlayDrawable.width
         val height = overlayDrawable.height
@@ -1631,6 +1863,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
         scale /= 100f
+        scale *= controlScaleMultiplier(legacyId, orientation)
+        scale *= editScaleFactor()
 
         // Initialize the InputOverlayDrawableDpad.
         val defaultStateBitmap =
@@ -1660,9 +1894,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // The X and Y coordinates of the InputOverlayDrawableDpad on the InputOverlay.
         // These were set in the input overlay configuration menu.
         val drawableX =
-            preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewX(preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
         val drawableY =
-            preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewY(preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
 
         val width = overlayDrawable.width
         val height = overlayDrawable.height
@@ -1704,6 +1940,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         var scale = 0.275f
         scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
         scale /= 100f
+        scale *= controlScaleMultiplier(legacyId, orientation)
+        scale *= editScaleFactor()
 
         // Initialize the InputOverlayDrawableJoystick.
         val bitmapOuter =
@@ -1714,9 +1952,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // The X and Y coordinates of the InputOverlayDrawableButton on the InputOverlay.
         // These were set in the input overlay configuration menu.
         val drawableX =
-            preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewX(preferences.getFloat(getXKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
         val drawableY =
-            preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f).toInt()
+            toViewY(preferences.getFloat(getYKey(legacyId, controllerType, orientation), 0f))
+                .toInt()
 
         // Decide inner scale based on joystick ID
         val innerScale: Float = if (legacyId == ButtonType.STICK_C) 1.833f else 1.375f
@@ -2683,6 +2923,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // ButtonType, so its keys can never collide with a control's keys).
         private const val MENU_BUTTON_ID = -2
 
+        // Resize-mode clamps for the per-control size multipliers.
+        private const val MIN_SCALE_MULTIPLIER = 0.5f
+        private const val MAX_SCALE_MULTIPLIER = 2.5f
+
         // Per-game Layout 2 for NFS Underground (GameCube, USA): while this
         // game runs, Layout 2 keys live under their own prefix so they never
         // mix with the shared Layout 2 of the other games.
@@ -2800,6 +3044,31 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             }
     }
 
+    // Editor inset conversion (see editTopInset): stored positions live
+    // in full-screen game space; while the editor bar shrinks this view,
+    // they render as a proportional replica (uniform scale, centred
+    // horizontally) and convert back on save. Outside the editor the
+    // factor is 1 and every conversion is the identity.
+    private fun editScaleFactor(): Float =
+        if (editMode && editTopInset > 0 && height > 0) {
+            height.toFloat() / (height + editTopInset)
+        } else {
+            1f
+        }
+
+    private fun editOffsetX(): Float {
+        val factor = editScaleFactor()
+        return if (factor < 1f) (width - width * factor) / 2f else 0f
+    }
+
+    private fun toViewX(storedX: Float): Float = storedX * editScaleFactor() + editOffsetX()
+
+    private fun toViewY(storedY: Float): Float = storedY * editScaleFactor()
+
+    private fun toStoredX(viewX: Float): Float = (viewX - editOffsetX()) / editScaleFactor()
+
+    private fun toStoredY(viewY: Float): Float = viewY / editScaleFactor()
+
     private fun layoutPrefix(): String = when {
         activeLayout != 2 -> ""
         isUndergroundRunning() -> UNDERGROUND_LAYOUT_2_PREFIX
@@ -2825,4 +3094,39 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
     private fun getYKey(sharedPrefsId: Int, controller: Int, orientation: String): String =
         layoutPrefix() + getKey(sharedPrefsId, controller, orientation, "-Y")
+
+    private fun getScaleKey(sharedPrefsId: Int, controller: Int, orientation: String): String =
+        layoutPrefix() + getKey(sharedPrefsId, controller, orientation, "-S")
+
+    /**
+     * Per-control size multiplier, stored next to the control's position
+     * under the same key scheme ("-S" suffix), so each Dual Layout — and
+     * NFS Underground's per-game Layout 2 — keeps its own sizes. The
+     * default, 1.0, reproduces the stock scale tables exactly, so installs
+     * that never resize keep today's sizes.
+     */
+    private fun controlScaleMultiplier(sharedPrefsId: Int, orientation: String): Float =
+        preferences.getFloat(getScaleKey(sharedPrefsId, controllerType, orientation), 1f)
+
+    private fun saveControlScaleMultiplier(
+        sharedPrefsId: Int,
+        orientation: String,
+        multiplier: Float
+    ) {
+        preferences.edit()
+            .putFloat(getScaleKey(sharedPrefsId, controllerType, orientation), multiplier)
+            .apply()
+    }
+
+    // The layout toggle and the menu gear share one size across layouts
+    // and games, like their positions: unprefixed keys under their
+    // reserved ids.
+    private fun sharedScaleMultiplier(id: Int, orientation: String): Float =
+        preferences.getFloat(id.toString() + orientation + "-S", 1f)
+
+    private fun saveSharedScaleMultiplier(id: Int, orientation: String, multiplier: Float) {
+        preferences.edit()
+            .putFloat(id.toString() + orientation + "-S", multiplier)
+            .apply()
+    }
 }

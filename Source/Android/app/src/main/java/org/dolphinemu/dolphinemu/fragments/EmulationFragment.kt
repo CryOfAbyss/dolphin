@@ -81,6 +81,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val doneButton = binding.doneControlConfig
         doneButton?.setOnClickListener { stopConfiguringControls() }
 
+        // CryOfAbyssTEAM: editor top bar buttons.
+        binding.editorLayoutButton?.setOnClickListener { switchEditorLayout() }
+        binding.editorMoveButton?.setOnClickListener { setEditResizeMode(false) }
+        binding.editorResizeButton?.setOnClickListener { setEditResizeMode(true) }
+        binding.editorResetButton?.setOnClickListener { emulationActivity?.resetOverlay() }
+
         if (inputOverlay != null) {
             view.post {
                 val overlayX = inputOverlay!!.left
@@ -187,15 +193,55 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     fun startConfiguringControls() {
-        binding.doneControlConfig?.visibility = View.VISIBLE
+        // CryOfAbyssTEAM: PPSSPP-style editor top bar. The bar lives above
+        // the emulation area and shrinks it while editing, so no control
+        // is ever hidden behind the panel; the overlay renders the layout
+        // as a proportional replica below the bar (see
+        // InputOverlay.editTopInset).
+        binding.editorBar?.visibility = View.VISIBLE
         inputOverlay?.editMode = true
+        // Every editing session starts in Move mode.
+        inputOverlay?.editResizeMode = false
+        val editorBar = binding.editorBar
+        editorBar?.post {
+            inputOverlay?.editTopInset = editorBar.height
+            inputOverlay?.refreshControls()
+        }
+        updateEditorBarLabels()
         updateDoneButtonLabel()
     }
 
     fun stopConfiguringControls() {
-        binding.doneControlConfig?.visibility = View.GONE
+        binding.editorBar?.visibility = View.GONE
         binding.doneControlConfig?.setText(R.string.emulation_done)
+        inputOverlay?.editTopInset = 0
         inputOverlay?.editMode = false
+        inputOverlay?.editResizeMode = false
+        inputOverlay?.refreshControls()
+    }
+
+    // CryOfAbyssTEAM: the bar's Layout button switches the GameCube
+    // overlay layout being edited (same action as the in-game menu item).
+    private fun switchEditorLayout() {
+        val target = if (getActiveOverlayLayout() == 2) 1 else 2
+        setActiveOverlayLayout(target)
+        updateEditorBarLabels()
+        updateDoneButtonLabel()
+    }
+
+    private fun setEditResizeMode(resize: Boolean) {
+        inputOverlay?.editResizeMode = resize
+        updateEditorBarLabels()
+    }
+
+    private fun updateEditorBarLabels() {
+        binding.editorLayoutButton?.text =
+            getString(R.string.emulation_editor_layout, getActiveOverlayLayout())
+        // The active mode's button is disabled, so the bar itself shows
+        // which mode is in effect.
+        val resize = inputOverlay?.editResizeMode == true
+        binding.editorMoveButton?.isEnabled = resize
+        binding.editorResizeButton?.isEnabled = !resize
     }
 
     val isConfiguringControls: Boolean
