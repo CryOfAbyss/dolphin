@@ -215,7 +215,11 @@ private fun showSharedStorageAccessPrompt() {
         .setTitle(R.string.shared_storage_access_prompt_title)
         .setMessage(R.string.shared_storage_access_prompt_message)
         .setPositiveButton(R.string.shared_storage_access_prompt_grant) { _: DialogInterface?, _: Int ->
-            DirectoryInitialization.dismissSharedStoragePrompt(activity)
+            // CryOfAbyssTEAM: deliberately not dismissing the prompt here.
+            // If the user backs out of the system page without toggling,
+            // the prompt must come back next time; once the access is
+            // actually granted, shouldPromptForSharedStorageAccess stops
+            // showing it on its own.
             launchAllFilesAccessSettings()
         }
         .setNegativeButton(R.string.shared_storage_access_prompt_not_now) { _: DialogInterface?, _: Int ->

@@ -24,7 +24,16 @@ class DolphinApplication : Application() {
         GCAdapter.manager = usbManager
         WiimoteAdapter.manager = usbManager
 
-        if (DirectoryInitialization.shouldStart(applicationContext)) {
+        // CryOfAbyssTEAM: on phones, while the one-time All Files Access
+        // prompt is still unanswered, hold off initialization here too --
+        // start() is one-shot, so starting now (before the user can grant)
+        // would pin the app to the fallback directory for the whole
+        // process lifetime. MainActivity.onResume starts initialization
+        // once the prompt no longer applies. TV and pre-R devices never
+        // prompt, so their behaviour is unchanged.
+        if (DirectoryInitialization.shouldStart(applicationContext) &&
+            !DirectoryInitialization.shouldPromptForSharedStorageAccess(applicationContext)
+        ) {
             DirectoryInitialization.start(applicationContext)
         }
     }
