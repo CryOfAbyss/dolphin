@@ -4,6 +4,7 @@ package org.dolphinemu.dolphinemu.overlay
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -21,6 +22,7 @@ import androidx.preference.PreferenceManager
 import org.dolphinemu.dolphinemu.DolphinApplication
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.NativeLibrary.ButtonType
+import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
@@ -59,6 +61,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
     private var toggleBeingConfigured: InputOverlayDrawableButton? = null
     private var layoutToggle: InputOverlayDrawableButton? = null
+    private var menuButtonBeingConfigured: InputOverlayDrawableButton? = null
+    private var menuButton: InputOverlayDrawableButton? = null
 
     /**
      * CryOfAbyssTEAM Dual Layout: the active GameCube overlay layout (1 or 2).
@@ -153,8 +157,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             joystick.draw(canvas)
         }
 
-        // Drawn last so it stays on top: the Dual Layout switch toggle.
+        // Drawn last so they stay on top: the Dual Layout switch toggle
+        // and the emulation-menu gear button.
         layoutToggle?.draw(canvas)
+        menuButton?.draw(canvas)
     }
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
@@ -200,6 +206,45 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                             )
                         ) {
                             setActiveLayout(if (activeLayout == 1) 2 else 1)
+                        }
+                        invalidate()
+                        return true
+                    }
+                }
+            }
+        }
+
+        // The menu gear is hit-tested next, for the same reason: it is a
+        // pure UI affordance that opens the emulation menu (the system Back
+        // button's code path) and can never send input to the game.
+        val gear = menuButton
+        if (gear != null) {
+            when (action) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (gear.bounds.contains(
+                            event.getX(pointerIndex).toInt(),
+                            event.getY(pointerIndex).toInt()
+                        )
+                    ) {
+                        gear.trackId = event.getPointerId(pointerIndex)
+                        gear.setPressedState(true)
+                        invalidate()
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (gear.trackId == event.getPointerId(pointerIndex)) {
+                        gear.trackId = -1
+                        gear.setPressedState(false)
+                        if (gear.bounds.contains(
+                                event.getX(pointerIndex).toInt(),
+                                event.getY(pointerIndex).toInt()
+                            )
+                        ) {
+                            openEmulationMenu()
                         }
                         invalidate()
                         return true
@@ -413,6 +458,46 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                             orientation
                         )
                         toggleBeingConfigured = null
+                        return true
+                    }
+                }
+            }
+        }
+
+        // The menu gear is hit-tested next in edit mode too, so it can be
+        // dragged like any other control. Its position is shared by both
+        // layouts and every game, so it is saved without the layout prefix.
+        val gear = menuButton
+        if (gear != null) {
+            when (event.action and MotionEvent.ACTION_MASK) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (menuButtonBeingConfigured == null &&
+                        gear.bounds.contains(fingerPositionX, fingerPositionY)
+                    ) {
+                        menuButtonBeingConfigured = gear
+                        menuButtonBeingConfigured?.onConfigureTouch(event)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (menuButtonBeingConfigured != null) {
+                        menuButtonBeingConfigured?.onConfigureTouch(event)
+                        invalidate()
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (menuButtonBeingConfigured == gear) {
+                        saveMenuButtonPosition(
+                            menuButtonBeingConfigured!!.bounds.left,
+                            menuButtonBeingConfigured!!.bounds.top,
+                            orientation
+                        )
+                        menuButtonBeingConfigured = null
                         return true
                     }
                 }
@@ -1096,6 +1181,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         overlayDpads.removeAll(overlayDpads)
         overlayJoysticks.removeAll(overlayJoysticks)
         layoutToggle = null
+        menuButton = null
 
         val orientation =
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "-Portrait" else ""
@@ -1157,6 +1243,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
                 OVERLAY_NONE -> {}
             }
+
+            // The menu gear belongs to every overlay family: it opens the
+            // emulation menu and is not tied to any controller or layout.
+            if (controllerType != OVERLAY_NONE) {
+                menuButton = initializeMenuButton(orientation)
+            }
         }
 
         isFirstRun = false
@@ -1177,6 +1269,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         dpadBeingConfigured = null
         joystickBeingConfigured = null
         toggleBeingConfigured = null
+        menuButtonBeingConfigured = null
         refreshControls()
     }
 
@@ -1274,6 +1367,72 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-X", x.toFloat())
             .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-Y", y.toFloat())
             .apply()
+    }
+
+    /**
+     * Builds the emulation-menu gear button. Like the layout toggle it is a
+     * plain drawable owned by the overlay itself (never added to
+     * overlayButtons, so it is not a mappable gamepad button), positioned
+     * from a reserved SharedPreferences id that is shared by both layouts
+     * and every game. Default: the top-left corner, clear of the
+     * top-centre layout toggle and the top-right FPS readout.
+     */
+    private fun initializeMenuButton(orientation: String): InputOverlayDrawableButton {
+        var scale = 0.125f
+        scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
+        scale /= 100f
+
+        val bitmap = resizeBitmap(
+            context,
+            BitmapFactory.decodeResource(resources, R.drawable.button_settings),
+            scale
+        )
+        val button =
+            InputOverlayDrawableButton(resources, bitmap, bitmap, MENU_BUTTON_ID, -1, false)
+
+        val metrics = resources.displayMetrics
+        val defaultX = (metrics.widthPixels * 0.02f).toInt()
+        val defaultY = (metrics.heightPixels * 0.02f).toInt()
+        val drawableX = preferences.getFloat(
+            MENU_BUTTON_ID.toString() + orientation + "-X",
+            defaultX.toFloat()
+        ).toInt()
+        val drawableY = preferences.getFloat(
+            MENU_BUTTON_ID.toString() + orientation + "-Y",
+            defaultY.toFloat()
+        ).toInt()
+
+        button.setBounds(drawableX, drawableY, drawableX + button.width, drawableY + button.height)
+        button.setPosition(drawableX, drawableY)
+        button.setOpacity(IntSetting.MAIN_CONTROL_OPACITY.int * 255 / 100)
+        return button
+    }
+
+    private fun saveMenuButtonPosition(x: Int, y: Int, orientation: String) {
+        // Deliberately bypasses the layout-aware key functions, like the
+        // layout toggle: the gear's position is one and the same in
+        // Layout 1 and Layout 2.
+        preferences.edit()
+            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-X", x.toFloat())
+            .putFloat(MENU_BUTTON_ID.toString() + orientation + "-Y", y.toFloat())
+            .apply()
+    }
+
+    /**
+     * Opens the in-game emulation menu by running the exact code path of
+     * the system Back button on the hosting EmulationActivity — a lifeline
+     * on gesture-navigation phones, where reaching Back mid-game means
+     * swiping to reveal the system bar first.
+     */
+    private fun openEmulationMenu() {
+        var ctx: Context = context
+        while (ctx is ContextWrapper) {
+            if (ctx is EmulationActivity) {
+                ctx.onBackPressed()
+                return
+            }
+            ctx = ctx.baseContext
+        }
     }
 
     fun refreshOverlayPointer() {
@@ -2519,6 +2678,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // ButtonType, so its keys can never collide with a control's keys).
         private const val LAYOUT_2_PREFIX = "L2-"
         private const val LAYOUT_TOGGLE_ID = -1
+
+        // Reserved id of the emulation-menu gear button (never a real
+        // ButtonType, so its keys can never collide with a control's keys).
+        private const val MENU_BUTTON_ID = -2
 
         // Per-game Layout 2 for NFS Underground (GameCube, USA): while this
         // game runs, Layout 2 keys live under their own prefix so they never

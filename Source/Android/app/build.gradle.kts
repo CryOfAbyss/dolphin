@@ -279,7 +279,11 @@ fun getBranch(): String {
 // density bucket. The D-Pad, stick, Select and Settings images in the pack
 // do not match the structure of the stock resources and are not installed.
 // The pack also carries BUTTON_UI.png (the PPSSPP layout-switch disc), which
-// is installed as the new button_ui drawable used by the Dual Layout toggle.
+// is installed as the new button_ui drawable used by the Dual Layout toggle,
+// and BUTTON_SETTINGS.png (the gear), installed as the shared button_settings
+// drawable used by the overlay's emulation-menu button on every controller
+// family (this pack is its single writer; the Wii and Classic packs carry a
+// byte-identical gear that is deliberately not installed).
 val gcOverlayArtTargets = mapOf(
     "BUTTON_A.png" to listOf("gcpad_a.png", "gcpad_a_pressed.png"),
     "BUTTON_B.png" to listOf("gcpad_b.png", "gcpad_b_pressed.png"),
@@ -289,7 +293,8 @@ val gcOverlayArtTargets = mapOf(
     "BUTTON_L.png" to listOf("gcpad_l.png", "gcpad_l_pressed.png"),
     "BUTTON_R.png" to listOf("gcpad_r.png", "gcpad_r_pressed.png"),
     "BUTTON_START.png" to listOf("gcpad_start.png", "gcpad_start_pressed.png"),
-    "BUTTON_UI.png" to listOf("button_ui.png")
+    "BUTTON_UI.png" to listOf("button_ui.png"),
+    "BUTTON_SETTINGS.png" to listOf("button_settings.png")
 )
 val gcOverlayArtDensities =
     listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
