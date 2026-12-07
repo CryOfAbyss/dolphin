@@ -98,6 +98,7 @@
 
         <activity
             android:name=".activities.EmulationActivity"
+            android:screenOrientation="sensorLandscape"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main"
             android:preferMinimalPostProcessing="true"/>
