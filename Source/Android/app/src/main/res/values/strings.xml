@@ -520,6 +520,12 @@
     <string name="grid_menu_load_wii_system_menu_installed">Load Wii System Menu (%s)</string>
     <string name="grid_menu_load_vwii_system_menu_installed">Load vWii System Menu (%s)</string>
     <string name="grid_menu_about">About</string>
+    <string name="home_graphics">Graphics</string>
+    <string name="home_controls">Controls</string>
+    <string name="game_file_selected">Game file selected</string>
+    <string name="game_file_permission_error">Could not save file access permission. Please pick the game again.</string>
+    <string name="select_game_file_first">Pick a game file first</string>
+    <string name="game_file_permission_missing">File access permission not found. Pick the game again.</string>
     <string name="import_in_progress">Importing…</string>
     <string name="export_in_progress">Exporting…</string>
     <string name="do_not_close_app">Do not close the app!</string>

@@ -70,20 +70,6 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             }
         }
 
-        // Select the game file.
-        binding.buttonGameFile.setOnClickListener {
-            AfterDirectoryInitializationRunner().runWithLifecycle(this) {
-                presenter.selectGameFile()
-            }
-        }
-
-        // Launch the selected game.
-        binding.buttonPlay.setOnClickListener {
-            AfterDirectoryInitializationRunner().runWithLifecycle(this) {
-                presenter.launchSelectedGame()
-            }
-        }
-
         // Open Dolphin's native graphics settings.
         binding.buttonGraphics.setOnClickListener {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
@@ -183,9 +169,12 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         binding.toolbarMain.subtitle = version
     }
 
+    /**
+     * The selected game name was only used by the retired single-game menu.
+     * The phone interface uses the game library, like Android TV.
+     */
     override fun setSelectedGameName(name: String?) {
-        binding.buttonGameFile.text =
-            if (name.isNullOrBlank()) "GAME FILE" else "GAME FILE\n$name"
+        // Not needed for the library interface.
     }
 
     override fun launchSettingsActivity(menuTag: MenuTag?) {

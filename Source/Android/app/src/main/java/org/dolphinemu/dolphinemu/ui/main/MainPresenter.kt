@@ -85,16 +85,43 @@ private val requestGameFile = activity.registerForActivityResult(
 
                 Toast.makeText(
                     activity,
-                    "Game berhasil dipilih",
+                    R.string.game_file_selected,
                     Toast.LENGTH_SHORT
                 ).show()
             } catch (e: SecurityException) {
                 Toast.makeText(
                     activity,
-                    "Gagal menyimpan izin akses file. Silakan pilih ulang.",
+                    R.string.game_file_permission_error,
                     Toast.LENGTH_LONG
                 ).show()
             }
+        }
+    } else {
+        skipRescanningLibrary()
+    }
+}
+
+private val requestOpenFile = activity.registerForActivityResult(
+    ActivityResultContracts.OpenDocument()
+) { uri: Uri? ->
+    if (uri != null) {
+        FileBrowserHelper.runAfterExtensionCheck(
+            activity, uri, FileBrowserHelper.GAME_LIKE_EXTENSIONS
+        ) {
+            try {
+                activity.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: SecurityException) {
+                Toast.makeText(
+                    activity,
+                    R.string.game_file_permission_error,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+            EmulationActivity.launch(activity, uri.toString(), false)
         }
     } else {
         skipRescanningLibrary()
@@ -180,7 +207,7 @@ fun launchSelectedGame() {
     if (uriString.isNullOrBlank()) {
         Toast.makeText(
             activity,
-            "Pilih file game terlebih dahulu",
+            R.string.select_game_file_first,
             Toast.LENGTH_SHORT
         ).show()
         return
@@ -195,7 +222,7 @@ fun launchSelectedGame() {
     if (!hasPermission) {
         Toast.makeText(
             activity,
-            "Izin akses file tidak ditemukan. Pilih ulang game.",
+            R.string.game_file_permission_missing,
             Toast.LENGTH_LONG
         ).show()
 
@@ -262,7 +289,7 @@ fun handleOptionSelection(itemId: Int, activity: ComponentActivity): Boolean = w
     }
 
     R.id.menu_open_file -> {
-        requestGameFile.launch(arrayOf("*/*"))
+        requestOpenFile.launch(arrayOf("*/*"))
         true
     }
 
