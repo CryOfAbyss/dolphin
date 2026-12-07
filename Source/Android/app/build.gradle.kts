@@ -314,11 +314,16 @@ val unpackGcUiAssets by tasks.registering {
 // Ships as a base64 pack (wii_ui/pack.b64) like the GameCube art above and
 // is unpacked the same way, replacing the default and pressed images of
 // the Wii Remote A/B/1/2/+/-/Home and Nunchuk C/Z buttons in every density
-// bucket. The D-Pad and Nunchuk stick images in the pack do not match the
+// bucket. The pack also carries the revised D-Pad/stick art drawn to the
 // structure of the shared stock resources (one whole-cross D-Pad image;
-// separate stick ring and knob images) and are not installed; this pack is
-// the designated owner of the shared gcwii_dpad*/gcwii_joystick* targets
-// once revised art for them exists. Select and Settings have no slot in
+// separate stick ring and knob images), and this pack is the single writer
+// of the shared gcwii_dpad*/gcwii_joystick* targets: DPAD_CROSS fills all
+// three D-Pad slots (the pressed-direction highlight is not differentiated),
+// STICK_RING fills the stick range, and STICK_KNOB fills the stick knob and,
+// so the GameCube C-stick matches every other stick, gcpad_c. The set's
+// original four separate D-Pad buttons and composite Nunchuk stick image
+// do not match that structure and are not installed. Select and Settings
+// have no slot in
 // the Wii overlays. The wiimote_plus/minus/home resources replaced here
 // are shared with the Classic overlay, so this pack also skins the
 // Classic +/-/Home buttons (single writer: the Classic pack never writes
@@ -332,7 +337,17 @@ val wiiOverlayArtTargets = mapOf(
     "BUTTON_MINUS.png" to listOf("wiimote_minus.png", "wiimote_minus_pressed.png"),
     "BUTTON_HOME.png" to listOf("wiimote_home.png", "wiimote_home_pressed.png"),
     "BUTTON_C.png" to listOf("nunchuk_c.png", "nunchuk_c_pressed.png"),
-    "BUTTON_Z.png" to listOf("nunchuk_z.png", "nunchuk_z_pressed.png")
+    "BUTTON_Z.png" to listOf("nunchuk_z.png", "nunchuk_z_pressed.png"),
+    "DPAD_CROSS.png" to listOf(
+        "gcwii_dpad.png",
+        "gcwii_dpad_pressed_one_direction.png",
+        "gcwii_dpad_pressed_two_directions.png"
+    ),
+    "STICK_RING.png" to listOf("gcwii_joystick_range.png"),
+    "STICK_KNOB.png" to listOf(
+        "gcwii_joystick.png", "gcwii_joystick_pressed.png",
+        "gcpad_c.png", "gcpad_c_pressed.png"
+    )
 )
 val wiiOverlayArtDensities =
     listOf("drawable-hdpi", "drawable-xhdpi", "drawable-xxhdpi", "drawable-xxxhdpi")
