@@ -77,12 +77,11 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             }
         }
 
-        // Open the settings root, where the GameCube Pad and Wiimote controller
-        // settings live. This mirrors the in-game menu's "More controller settings"
-        // entry point (EmulationActivity), which also launches MenuTag.SETTINGS.
+        // Open the Controls landing page, which links to the GameCube Pad and
+        // Wii Remote controller settings.
         binding.buttonControls.setOnClickListener {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
-                launchSettingsActivity(MenuTag.SETTINGS)
+                launchSettingsActivity(MenuTag.CONTROLS)
             }
         }
 

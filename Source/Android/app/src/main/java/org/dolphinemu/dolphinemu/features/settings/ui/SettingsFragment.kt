@@ -373,6 +373,7 @@ class SettingsFragment : Fragment(), SettingsFragmentView {
 
         init {
             titles[MenuTag.SETTINGS] = R.string.settings
+            titles[MenuTag.CONTROLS] = R.string.home_controls
             titles[MenuTag.CONFIG] = R.string.config
             titles[MenuTag.CONFIG_GENERAL] = R.string.general_submenu
             titles[MenuTag.CONFIG_INTERFACE] = R.string.interface_submenu

@@ -288,6 +288,7 @@ class SettingsFragmentPresenter(
         try {
             when (targetMenuTag) {
                 MenuTag.SETTINGS -> addTopLevelSettings(sl)
+                MenuTag.CONTROLS -> addControlsSettings(sl)
                 MenuTag.CONFIG -> addConfigSettings(sl)
                 MenuTag.CONFIG_GENERAL -> addGeneralSettings(sl)
                 MenuTag.CONFIG_INTERFACE -> addInterfaceSettings(sl)
@@ -361,6 +362,16 @@ class SettingsFragmentPresenter(
         }
 
         sl.add(HeaderSetting(context, R.string.setting_clear_info, 0))
+    }
+
+    // Landing page for the home screen's Controls shortcut. These are links to
+    // the same GameCube Pad and Wii Remote settings pages that the settings
+    // root links to; nothing is duplicated or stored separately.
+    private fun addControlsSettings(sl: ArrayList<SettingsItem>) {
+        sl.add(SubmenuSetting(context, R.string.gcpad_settings, MenuTag.GCPAD_TYPE))
+        if (settings!!.isWii) {
+            sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))
+        }
     }
 
     private fun addConfigSettings(sl: ArrayList<SettingsItem>) {
