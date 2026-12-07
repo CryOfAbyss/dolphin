@@ -106,7 +106,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * same keys with an "L2-" prefix. Visibility, scale and opacity are shared
      * between the two layouts.
      *
-     * Per-game Layout 2: while NFS Underground (GUNE69) is running, Layout 2
+     * Per-game Layout 2: while NFS Underground (GNDE69) is running, Layout 2
      * resolves to that game's own "UG-L2-" key space instead of the shared
      * one, so the user can keep a dedicated layout for this game. Layout 1
      * stays global, and every other game keeps the shared Layout 2.
@@ -1621,7 +1621,28 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     }
 
     fun refreshControls() {
-        unregisterControllers()
+        refreshControls(keepControllerRegistration = false)
+    }
+
+    /**
+     * Rebuilds the overlay drawables. When [keepControllerRegistration] is
+     * true, the native input-override registration is left completely
+     * untouched. That matters for callers that run while emulation is
+     * unpaused (the in-game Dual Layout toggle): registering/unregistering
+     * goes through JNI to ControllerEmu::SetInputOverrideFunction /
+     * ClearInputOverrideFunction, which assign a plain std::function with
+     * no lock while the emulation thread is invoking that same function
+     * to poll inputs — swapping it mid-game is a data race that crashes
+     * the process. A layout switch never changes which controller is
+     * registered (that depends only on the controller settings), so it
+     * must not churn the registration. Every other caller keeps the full
+     * unregister/register cycle; those flows all run while emulation is
+     * paused or not started.
+     */
+    private fun refreshControls(keepControllerRegistration: Boolean) {
+        if (!keepControllerRegistration) {
+            unregisterControllers()
+        }
 
         // Remove all the overlay buttons from the HashSet.
         overlayButtons.removeAll(overlayButtons)
@@ -1655,8 +1676,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     }
 
                     this.controllerIndex = controllerIndex
-                    InputOverrider.registerGameCube(this.controllerIndex)
-                    gcPadRegistered[this.controllerIndex] = true
+                    if (!keepControllerRegistration) {
+                        InputOverrider.registerGameCube(this.controllerIndex)
+                        gcPadRegistered[this.controllerIndex] = true
+                    }
 
                     if (activeLayout == 2) {
                         ensureLayout2Copied(orientation)
@@ -1671,16 +1694,20 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 OVERLAY_WIIMOTE,
                 OVERLAY_WIIMOTE_SIDEWAYS -> {
                     this.controllerIndex = controllerIndex - 4
-                    InputOverrider.registerWii(this.controllerIndex)
-                    wiimoteRegistered[this.controllerIndex] = true
+                    if (!keepControllerRegistration) {
+                        InputOverrider.registerWii(this.controllerIndex)
+                        wiimoteRegistered[this.controllerIndex] = true
+                    }
 
                     addWiimoteOverlayControls(orientation)
                 }
 
                 OVERLAY_WIIMOTE_NUNCHUK -> {
                     this.controllerIndex = controllerIndex - 4
-                    InputOverrider.registerWii(this.controllerIndex)
-                    wiimoteRegistered[this.controllerIndex] = true
+                    if (!keepControllerRegistration) {
+                        InputOverrider.registerWii(this.controllerIndex)
+                        wiimoteRegistered[this.controllerIndex] = true
+                    }
 
                     addWiimoteOverlayControls(orientation)
                     addNunchukOverlayControls(orientation)
@@ -1688,8 +1715,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
                 OVERLAY_WIIMOTE_CLASSIC -> {
                     this.controllerIndex = controllerIndex - 4
-                    InputOverrider.registerWii(this.controllerIndex)
-                    wiimoteRegistered[this.controllerIndex] = true
+                    if (!keepControllerRegistration) {
+                        InputOverrider.registerWii(this.controllerIndex)
+                        wiimoteRegistered[this.controllerIndex] = true
+                    }
 
                     addClassicOverlayControls(orientation)
                 }
@@ -1712,6 +1741,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * CryOfAbyssTEAM Dual Layout: switches the active GameCube overlay layout.
      * Switching while editing is safe: any in-progress drag is dropped before
      * the controls are rebuilt for the newly active layout.
+     *
+     * This runs while emulation is live and unpaused (the in-game toggle),
+     * so the rebuild preserves the controller registration: swapping the
+     * native input-override function mid-game races the emulation thread
+     * and force-closes the app (see the refreshControls overload). If no
+     * controller is registered yet, the full registering rebuild runs.
      */
     fun setActiveLayout(layout: Int) {
         if (layout == activeLayout || (layout != 1 && layout != 2)) {
@@ -1723,8 +1758,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         joystickBeingConfigured = null
         toggleBeingConfigured = null
         menuButtonBeingConfigured = null
-        refreshControls()
+        refreshControls(keepControllerRegistration = controllersRegistered())
     }
+
+    /** True while any controller's input override is registered natively. */
+    private fun controllersRegistered(): Boolean =
+        gcPadRegistered.any { it } || wiimoteRegistered.any { it }
 
     /**
      * Seeds the active Layout 2 key space with a copy of an existing layout
@@ -3199,7 +3238,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // Per-game Layout 2 for NFS Underground (GameCube, USA): while this
         // game runs, Layout 2 keys live under their own prefix so they never
         // mix with the shared Layout 2 of the other games.
-        private const val UNDERGROUND_GAME_ID = "GUNE69"
+        private const val UNDERGROUND_GAME_ID = "GNDE69"
         private const val UNDERGROUND_LAYOUT_2_PREFIX = "UG-L2-"
 
         // Every positioned element of the GameCube overlay family, used to
@@ -3346,7 +3385,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
     /**
      * True while the running game is NFS Underground (GameCube, USA,
-     * GUNE69). The id comes from the native side
+     * GNDE69). The id comes from the native side
      * ([NativeLibrary.GetCurrentGameID] — the same id Dolphin uses for
      * per-game settings). If no game metadata is available yet, this
      * returns false without caching, so the shared Layout 2 is used until
