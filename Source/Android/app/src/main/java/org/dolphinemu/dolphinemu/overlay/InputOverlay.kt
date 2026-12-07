@@ -1337,16 +1337,23 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             ButtonType.TRIGGER_L,
             ButtonType.TRIGGER_R -> 0.225f
 
-            ButtonType.BUTTON_START -> 0.075f
+            // CryOfAbyssTEAM: START was 0.075f, far smaller than every other
+            // GameCube button, which made it a tiny, hard-to-tap pill. It now
+            // uses the standard face-button size (0.125f, same as BUTTON_B).
+            // Button sizes are derived from this table on every overlay load;
+            // only positions are persisted, so this reaches all installs.
+            ButtonType.BUTTON_START -> 0.125f
             ButtonType.WIIMOTE_BUTTON_1,
             ButtonType.WIIMOTE_BUTTON_2 -> if (controllerType == OVERLAY_WIIMOTE_SIDEWAYS) 0.14f else 0.0875f
 
+            // CryOfAbyssTEAM: raised from 0.0625f (smaller even than START
+            // was) to the size of the neighbouring Wiimote 1/2 buttons.
             ButtonType.WIIMOTE_BUTTON_PLUS,
             ButtonType.WIIMOTE_BUTTON_MINUS,
             ButtonType.WIIMOTE_BUTTON_HOME,
             ButtonType.CLASSIC_BUTTON_PLUS,
             ButtonType.CLASSIC_BUTTON_MINUS,
-            ButtonType.CLASSIC_BUTTON_HOME -> 0.0625f
+            ButtonType.CLASSIC_BUTTON_HOME -> 0.0875f
 
             ButtonType.CLASSIC_TRIGGER_L,
             ButtonType.CLASSIC_TRIGGER_R,
