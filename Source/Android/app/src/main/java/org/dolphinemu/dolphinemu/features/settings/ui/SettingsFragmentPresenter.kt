@@ -2602,6 +2602,16 @@ class SettingsFragmentPresenter(
             addControllerMetaSettings(sl, wiimote)
 
             sl.add(HeaderSetting(context, R.string.wiimote, 0))
+
+            // CryOfAbyssTEAM: render the Attachments group (the Extension choice)
+            // directly under the header instead of at the bottom of the page, so
+            // touchscreen users see it without scrolling past the submenus.
+            addControllerMappingSettings(
+                sl,
+                wiimote,
+                wiimoteNumber,
+                ArraySet(listOf(ControlGroup.TYPE_ATTACHMENTS))
+            )
             sl.add(
                 SubmenuSetting(
                     context,
@@ -2630,7 +2640,7 @@ class SettingsFragmentPresenter(
                 sl,
                 wiimote,
                 wiimoteNumber,
-                ArraySet(listOf(ControlGroup.TYPE_ATTACHMENTS, ControlGroup.TYPE_OTHER))
+                ArraySet(listOf(ControlGroup.TYPE_OTHER))
             )
         }
     }
