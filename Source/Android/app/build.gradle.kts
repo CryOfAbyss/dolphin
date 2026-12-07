@@ -8,6 +8,27 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+// CryOfAbyssTEAM: stable test signing for the debug builds.
+// The CI workflow builds on a fresh machine every run, so AGP's default
+// debug keystore (~/.android/debug.keystore) is regenerated every time and
+// every APK comes out with a different signature — Android then refuses to
+// install it over the previous build, forcing a full uninstall (which wipes
+// the All Files Access grant and all app-internal preferences).
+// To keep one stable signature, a dedicated PUBLIC test key ships in the
+// repo as base64 text (test_signing/keystore.b64, the same text-only trick
+// as the overlay art packs) and is decoded here at configuration time.
+// This key is throwaway and world-readable BY DESIGN: it only signs test
+// builds. NEVER use it for a release build — the real release key is kept
+// in secrets and gets wired in at the release stage.
+val cryofabyssTestKeystore: File = layout.buildDirectory
+    .file("testSigning/cryofabyss-test.p12").get().asFile
+run {
+    val encodedKeystore = file("test_signing/keystore.b64").readText()
+        .replace(Regex("\\s"), "")
+    cryofabyssTestKeystore.parentFile.mkdirs()
+    cryofabyssTestKeystore.writeBytes(Base64.getDecoder().decode(encodedKeystore))
+}
+
 @Suppress("UnstableApiUsage")
 android {
     compileSdk = 37
@@ -54,6 +75,17 @@ android {
     }
 
     signingConfigs {
+        // CryOfAbyssTEAM: PUBLIC test key (decoded from
+        // test_signing/keystore.b64 above). The passwords live here on
+        // purpose: the key is a throwaway whose only job is giving every
+        // CI test build the same signature. It must never sign a release.
+        create("cryofabyssTest") {
+            storeFile = cryofabyssTestKeystore
+            storePassword = "cryofabyss-test"
+            keyAlias = "cryofabyss-test"
+            keyPassword = "cryofabyss-test"
+        }
+
         create("release") {
             if (project.hasProperty("keystore")) {
                 storeFile = file(project.property("keystore")!!)
@@ -84,6 +116,12 @@ android {
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
         debug {
+            // CryOfAbyssTEAM: sign test builds with the shared test key so
+            // every CI build can install over the previous one. Without
+            // this, AGP falls back to the machine-local debug keystore,
+            // which is regenerated on every fresh CI runner.
+            signingConfig = signingConfigs.getByName("cryofabyssTest")
+
             // CryOfAbyssTEAM: keep the installed app name clean (no "Debug").
             resValue("string", "app_name_suffixed", "Dolphin Emulator")
             applicationIdSuffix = ".debug"
@@ -216,7 +254,8 @@ fun getGitVersion(): String {
 }
 
 fun getBuildVersionCode(): Int {
-    try {
+    var isReleaseBuild = false
+    val gitVersionCode = try {
         val commitCount = Integer.valueOf(
             ProcessBuilder("git", "rev-list", "--first-parent", "--count", "HEAD")
                 .directory(project.rootDir)
@@ -226,19 +265,36 @@ fun getBuildVersionCode(): Int {
                 .trim()
         )
 
-        val isRelease = ProcessBuilder("git", "describe", "--exact-match", "HEAD")
+        isReleaseBuild = ProcessBuilder("git", "describe", "--exact-match", "HEAD")
             .directory(project.rootDir)
             .redirectOutput(ProcessBuilder.Redirect.PIPE)
             .redirectError(ProcessBuilder.Redirect.PIPE)
             .start()
             .waitFor() == 0
 
-        return commitCount * 2 + (if (isRelease) 0 else 1)
+        commitCount * 2 + (if (isReleaseBuild) 0 else 1)
     } catch (e: Exception) {
         logger.error("Cannot find git, defaulting to dummy version code")
+        1
     }
 
-    return 1
+    // CryOfAbyssTEAM: the CI workflow checks out with the default shallow
+    // fetch depth, so the git commit count above collapses to a constant
+    // there and the version code would never increase — and any build ever
+    // produced from a full checkout would make every later CI build look
+    // like a downgrade, which Android refuses to install. GitHub Actions
+    // sets GITHUB_RUN_NUMBER on every run and it grows monotonically for
+    // this workflow, so when it is present, derive the code from it
+    // instead. The 1000 offset keeps CI codes above every code the git
+    // formula produced during the shallow-checkout era. Outside CI the
+    // original git-based value is used unchanged.
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    if (ciRunNumber != null) {
+        val ciVersionCode = 1000 + ciRunNumber * 2 + (if (isReleaseBuild) 0 else 1)
+        return maxOf(gitVersionCode, ciVersionCode)
+    }
+
+    return gitVersionCode
 }
 
 fun getGitHash(): String {
