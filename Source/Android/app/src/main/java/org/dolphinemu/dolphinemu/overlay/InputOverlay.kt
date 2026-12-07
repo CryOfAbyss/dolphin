@@ -57,6 +57,18 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     private var buttonBeingConfigured: InputOverlayDrawableButton? = null
     private var dpadBeingConfigured: InputOverlayDrawableDpad? = null
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
+    private var toggleBeingConfigured: InputOverlayDrawableButton? = null
+    private var layoutToggle: InputOverlayDrawableButton? = null
+
+    /**
+     * CryOfAbyssTEAM Dual Layout: the active GameCube overlay layout (1 or 2).
+     * Held in memory only, so every emulation session starts on Layout 1.
+     * Layout 1 uses the historical SharedPreferences keys; Layout 2 uses the
+     * same keys with an "L2-" prefix. Visibility, scale and opacity are shared
+     * between the two layouts.
+     */
+    var activeLayout = 1
+        private set
 
     private val preferences: SharedPreferences
         get() =
@@ -129,6 +141,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         for (joystick in overlayJoysticks) {
             joystick.draw(canvas)
         }
+
+        // Drawn last so it stays on top: the Dual Layout switch toggle.
+        layoutToggle?.draw(canvas)
     }
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
@@ -142,6 +157,45 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         val pointerIndex = if (firstPointer) 0 else event.actionIndex
         // Tracks if any button/joystick is pressed down
         var pressed = false
+
+        // The Dual Layout switch is hit-tested first. It is not part of
+        // overlayButtons and never calls InputOverrider, so tapping it can
+        // never send input to the game.
+        val toggle = layoutToggle
+        if (toggle != null) {
+            when (action) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (toggle.bounds.contains(
+                            event.getX(pointerIndex).toInt(),
+                            event.getY(pointerIndex).toInt()
+                        )
+                    ) {
+                        toggle.trackId = event.getPointerId(pointerIndex)
+                        toggle.setPressedState(true)
+                        invalidate()
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (toggle.trackId == event.getPointerId(pointerIndex)) {
+                        toggle.trackId = -1
+                        toggle.setPressedState(false)
+                        if (toggle.bounds.contains(
+                                event.getX(pointerIndex).toInt(),
+                                event.getY(pointerIndex).toInt()
+                            )
+                        ) {
+                            setActiveLayout(if (activeLayout == 1) 2 else 1)
+                        }
+                        invalidate()
+                        return true
+                    }
+                }
+            }
+        }
 
         for (button in overlayButtons) {
             // Determine the button state to apply based on the MotionEvent action flag.
@@ -313,6 +367,46 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val orientation =
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "-Portrait" else ""
+
+        // The Dual Layout switch is hit-tested first in edit mode too, so it
+        // can be dragged like any other control. Its position is shared by
+        // both layouts, so it is saved without the layout prefix.
+        val toggle = layoutToggle
+        if (toggle != null) {
+            when (event.action and MotionEvent.ACTION_MASK) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (toggleBeingConfigured == null &&
+                        toggle.bounds.contains(fingerPositionX, fingerPositionY)
+                    ) {
+                        toggleBeingConfigured = toggle
+                        toggleBeingConfigured?.onConfigureTouch(event)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (toggleBeingConfigured != null) {
+                        toggleBeingConfigured?.onConfigureTouch(event)
+                        invalidate()
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (toggleBeingConfigured == toggle) {
+                        saveLayoutTogglePosition(
+                            toggleBeingConfigured!!.bounds.left,
+                            toggleBeingConfigured!!.bounds.top,
+                            orientation
+                        )
+                        toggleBeingConfigured = null
+                        return true
+                    }
+                }
+            }
+        }
 
         // Maybe combine Button and Joystick as subclasses of the same parent?
         // Or maybe create an interface like IMoveableHUDControl?
@@ -990,6 +1084,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         overlayButtons.removeAll(overlayButtons)
         overlayDpads.removeAll(overlayDpads)
         overlayJoysticks.removeAll(overlayJoysticks)
+        layoutToggle = null
 
         val orientation =
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "-Portrait" else ""
@@ -1016,7 +1111,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     InputOverrider.registerGameCube(this.controllerIndex)
                     gcPadRegistered[this.controllerIndex] = true
 
+                    if (activeLayout == 2) {
+                        ensureLayout2Copied(orientation)
+                    }
                     addGameCubeOverlayControls(orientation)
+                    layoutToggle = initializeLayoutToggle(orientation)
                 }
 
                 OVERLAY_WIIMOTE,
@@ -1053,6 +1152,95 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         invalidate()
     }
 
+    /**
+     * CryOfAbyssTEAM Dual Layout: switches the active GameCube overlay layout.
+     * Switching while editing is safe: any in-progress drag is dropped before
+     * the controls are rebuilt for the newly active layout.
+     */
+    fun setActiveLayout(layout: Int) {
+        if (layout == activeLayout || (layout != 1 && layout != 2)) {
+            return
+        }
+        activeLayout = layout
+        buttonBeingConfigured = null
+        dpadBeingConfigured = null
+        joystickBeingConfigured = null
+        toggleBeingConfigured = null
+        refreshControls()
+    }
+
+    /**
+     * Seeds Layout 2 with a copy of Layout 1 the first time Layout 2 is used
+     * for a given orientation. Copies every positioned element of the
+     * GameCube family; users who never switch never get the extra keys.
+     */
+    private fun ensureLayout2Copied(orientation: String) {
+        val anchorKey =
+            LAYOUT_2_PREFIX + getKey(ButtonType.BUTTON_A, OVERLAY_GAMECUBE, orientation, "-X")
+        if (preferences.contains(anchorKey)) {
+            return
+        }
+        val editor = preferences.edit()
+        for (id in GC_LAYOUT_ELEMENTS) {
+            for (suffix in listOf("-X", "-Y")) {
+                val sourceKey = getKey(id, OVERLAY_GAMECUBE, orientation, suffix)
+                if (preferences.contains(sourceKey)) {
+                    editor.putFloat(
+                        LAYOUT_2_PREFIX + sourceKey,
+                        preferences.getFloat(sourceKey, 0f)
+                    )
+                }
+            }
+        }
+        editor.apply()
+    }
+
+    /**
+     * Builds the Dual Layout switch toggle. It is a plain drawable owned by
+     * the overlay itself (never added to overlayButtons), positioned from a
+     * reserved SharedPreferences id that is shared by both layouts, so the
+     * toggle never jumps when the layout switches. Default: top centre.
+     */
+    private fun initializeLayoutToggle(orientation: String): InputOverlayDrawableButton {
+        var scale = 0.125f
+        scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
+        scale /= 100f
+
+        val bitmap = resizeBitmap(
+            context,
+            BitmapFactory.decodeResource(resources, R.drawable.button_ui),
+            scale
+        )
+        val toggle =
+            InputOverlayDrawableButton(resources, bitmap, bitmap, LAYOUT_TOGGLE_ID, -1, false)
+
+        val metrics = resources.displayMetrics
+        val defaultX = (metrics.widthPixels - toggle.width) / 2
+        val defaultY = (metrics.heightPixels * 0.02f).toInt()
+        val drawableX = preferences.getFloat(
+            LAYOUT_TOGGLE_ID.toString() + orientation + "-X",
+            defaultX.toFloat()
+        ).toInt()
+        val drawableY = preferences.getFloat(
+            LAYOUT_TOGGLE_ID.toString() + orientation + "-Y",
+            defaultY.toFloat()
+        ).toInt()
+
+        toggle.setBounds(drawableX, drawableY, drawableX + toggle.width, drawableY + toggle.height)
+        toggle.setPosition(drawableX, drawableY)
+        toggle.setOpacity(IntSetting.MAIN_CONTROL_OPACITY.int * 255 / 100)
+        return toggle
+    }
+
+    private fun saveLayoutTogglePosition(x: Int, y: Int, orientation: String) {
+        // Deliberately bypasses the layout-aware key functions: the toggle's
+        // position is one and the same in Layout 1 and Layout 2.
+        preferences.edit()
+            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-X", x.toFloat())
+            .putFloat(LAYOUT_TOGGLE_ID.toString() + orientation + "-Y", y.toFloat())
+            .apply()
+    }
+
     fun refreshOverlayPointer() {
         if (overlayPointer != null) {
             overlayPointer?.setMode(IntSetting.MAIN_IR_MODE.int)
@@ -1065,10 +1253,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val controller = configuredControllerType
         if (controller == OVERLAY_GAMECUBE) {
+            // Dual Layout: reset only the active layout's positions.
             if (isLandscape) {
-                gcDefaultOverlay()
+                gcDefaultOverlay(layoutPrefix())
             } else {
-                gcPortraitDefaultOverlay()
+                gcPortraitDefaultOverlay(layoutPrefix())
             }
         } else if (controller == OVERLAY_WIIMOTE_CLASSIC) {
             if (isLandscape) {
@@ -1414,7 +1603,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             .apply()
     }
 
-    private fun gcDefaultOverlay() {
+    private fun gcDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1432,97 +1621,97 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.BUTTON_A.toString() + "-X",
+                prefix + ButtonType.BUTTON_A.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_A_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_A.toString() + "-Y",
+                prefix + ButtonType.BUTTON_A.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_A_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_B.toString() + "-X",
+                prefix + ButtonType.BUTTON_B.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_B_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_B.toString() + "-Y",
+                prefix + ButtonType.BUTTON_B.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_B_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_X.toString() + "-X",
+                prefix + ButtonType.BUTTON_X.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_X_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_X.toString() + "-Y",
+                prefix + ButtonType.BUTTON_X.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_X_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_Y.toString() + "-X",
+                prefix + ButtonType.BUTTON_Y.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_Y_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_Y.toString() + "-Y",
+                prefix + ButtonType.BUTTON_Y.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_Y_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_Z.toString() + "-X",
+                prefix + ButtonType.BUTTON_Z.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_Z_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_Z.toString() + "-Y",
+                prefix + ButtonType.BUTTON_Z.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_Z_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_UP.toString() + "-X",
+                prefix + ButtonType.BUTTON_UP.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_UP_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_UP.toString() + "-Y",
+                prefix + ButtonType.BUTTON_UP.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_UP_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.TRIGGER_L.toString() + "-X",
+                prefix + ButtonType.TRIGGER_L.toString() + "-X",
                 resources.getInteger(R.integer.TRIGGER_L_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.TRIGGER_L.toString() + "-Y",
+                prefix + ButtonType.TRIGGER_L.toString() + "-Y",
                 resources.getInteger(R.integer.TRIGGER_L_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.TRIGGER_R.toString() + "-X",
+                prefix + ButtonType.TRIGGER_R.toString() + "-X",
                 resources.getInteger(R.integer.TRIGGER_R_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.TRIGGER_R.toString() + "-Y",
+                prefix + ButtonType.TRIGGER_R.toString() + "-Y",
                 resources.getInteger(R.integer.TRIGGER_R_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_START.toString() + "-X",
+                prefix + ButtonType.BUTTON_START.toString() + "-X",
                 resources.getInteger(R.integer.BUTTON_START_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_START.toString() + "-Y",
+                prefix + ButtonType.BUTTON_START.toString() + "-Y",
                 resources.getInteger(R.integer.BUTTON_START_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.STICK_C.toString() + "-X",
+                prefix + ButtonType.STICK_C.toString() + "-X",
                 resources.getInteger(R.integer.STICK_C_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.STICK_C.toString() + "-Y",
+                prefix + ButtonType.STICK_C.toString() + "-Y",
                 resources.getInteger(R.integer.STICK_C_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.STICK_MAIN.toString() + "-X",
+                prefix + ButtonType.STICK_MAIN.toString() + "-X",
                 resources.getInteger(R.integer.STICK_MAIN_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.STICK_MAIN.toString() + "-Y",
+                prefix + ButtonType.STICK_MAIN.toString() + "-Y",
                 resources.getInteger(R.integer.STICK_MAIN_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun gcPortraitDefaultOverlay() {
+    private fun gcPortraitDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1541,97 +1730,97 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.BUTTON_A.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_A.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_A_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_A.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_A.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_A_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_B.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_B.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_B_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_B.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_B.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_B_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_X.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_X.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_X_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_X.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_X.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_X_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_Y.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_Y.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_Y_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_Y.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_Y.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_Y_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_Z.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_Z.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_Z_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_Z.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_Z.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_Z_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_UP.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_UP.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_UP_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_UP.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_UP.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_UP_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.TRIGGER_L.toString() + portrait + "-X",
+                prefix + ButtonType.TRIGGER_L.toString() + portrait + "-X",
                 resources.getInteger(R.integer.TRIGGER_L_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.TRIGGER_L.toString() + portrait + "-Y",
+                prefix + ButtonType.TRIGGER_L.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.TRIGGER_L_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.TRIGGER_R.toString() + portrait + "-X",
+                prefix + ButtonType.TRIGGER_R.toString() + portrait + "-X",
                 resources.getInteger(R.integer.TRIGGER_R_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.TRIGGER_R.toString() + portrait + "-Y",
+                prefix + ButtonType.TRIGGER_R.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.TRIGGER_R_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.BUTTON_START.toString() + portrait + "-X",
+                prefix + ButtonType.BUTTON_START.toString() + portrait + "-X",
                 resources.getInteger(R.integer.BUTTON_START_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.BUTTON_START.toString() + portrait + "-Y",
+                prefix + ButtonType.BUTTON_START.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.BUTTON_START_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.STICK_C.toString() + portrait + "-X",
+                prefix + ButtonType.STICK_C.toString() + portrait + "-X",
                 resources.getInteger(R.integer.STICK_C_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.STICK_C.toString() + portrait + "-Y",
+                prefix + ButtonType.STICK_C.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.STICK_C_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.STICK_MAIN.toString() + portrait + "-X",
+                prefix + ButtonType.STICK_MAIN.toString() + portrait + "-X",
                 resources.getInteger(R.integer.STICK_MAIN_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.STICK_MAIN.toString() + portrait + "-Y",
+                prefix + ButtonType.STICK_MAIN.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.STICK_MAIN_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiDefaultOverlay() {
+    private fun wiiDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1649,97 +1838,97 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_A_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_A_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_B_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_B_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_1_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_1_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_2_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_2_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_Z.toString() + "-X",
+                prefix + ButtonType.NUNCHUK_BUTTON_Z.toString() + "-X",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_Z_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_Z.toString() + "-Y",
+                prefix + ButtonType.NUNCHUK_BUTTON_Z.toString() + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_Z_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_C.toString() + "-X",
+                prefix + ButtonType.NUNCHUK_BUTTON_C.toString() + "-X",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_C_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_C.toString() + "-Y",
+                prefix + ButtonType.NUNCHUK_BUTTON_C.toString() + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_C_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_MINUS.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_MINUS.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_MINUS_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_MINUS.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_MINUS.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_MINUS_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_PLUS.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_PLUS.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_PLUS_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_PLUS.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_PLUS.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_PLUS_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_UP_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_UP_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_HOME.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_HOME.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_HOME_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_HOME.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_HOME.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_HOME_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_STICK.toString() + "-X",
+                prefix + ButtonType.NUNCHUK_STICK.toString() + "-X",
                 resources.getInteger(R.integer.NUNCHUK_STICK_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_STICK.toString() + "-Y",
+                prefix + ButtonType.NUNCHUK_STICK.toString() + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_STICK_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiOnlyDefaultOverlay() {
+    private fun wiiOnlyDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1757,58 +1946,58 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "_H-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "_H-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_A_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "_H-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "_H-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_A_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "_H-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "_H-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_B_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "_H-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "_H-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_B_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "_H-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "_H-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_1_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "_H-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "_H-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_1_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "_H-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "_H-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_2_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "_H-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "_H-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_2_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "_O-X",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "_O-X",
                 resources.getInteger(R.integer.WIIMOTE_O_UP_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "_O-Y",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "_O-Y",
                 resources.getInteger(R.integer.WIIMOTE_O_UP_Y).toFloat() / 1000 * maxY
             )
             // Horizontal dpad
             .putFloat(
-                ButtonType.WIIMOTE_RIGHT.toString() + "-X",
+                prefix + ButtonType.WIIMOTE_RIGHT.toString() + "-X",
                 resources.getInteger(R.integer.WIIMOTE_RIGHT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_RIGHT.toString() + "-Y",
+                prefix + ButtonType.WIIMOTE_RIGHT.toString() + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_RIGHT_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiPortraitDefaultOverlay() {
+    private fun wiiPortraitDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1827,112 +2016,112 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_A_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_A_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_B_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_B_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_1_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_1_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_2_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_2_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_Z.toString() + portrait + "-X",
+                prefix + ButtonType.NUNCHUK_BUTTON_Z.toString() + portrait + "-X",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_Z_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_Z.toString() + portrait + "-Y",
+                prefix + ButtonType.NUNCHUK_BUTTON_Z.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_Z_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_C.toString() + portrait + "-X",
+                prefix + ButtonType.NUNCHUK_BUTTON_C.toString() + portrait + "-X",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_C_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_BUTTON_C.toString() + portrait + "-Y",
+                prefix + ButtonType.NUNCHUK_BUTTON_C.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_BUTTON_C_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_MINUS.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_MINUS.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_MINUS_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_MINUS.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_MINUS.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_MINUS_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_PLUS.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_PLUS.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_PLUS_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_PLUS.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_PLUS.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_PLUS_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_UP.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_UP_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_UP.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_UP_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_HOME.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_HOME.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_HOME_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_HOME.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_HOME.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_BUTTON_HOME_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.NUNCHUK_STICK.toString() + portrait + "-X",
+                prefix + ButtonType.NUNCHUK_STICK.toString() + portrait + "-X",
                 resources.getInteger(R.integer.NUNCHUK_STICK_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.NUNCHUK_STICK.toString() + portrait + "-Y",
+                prefix + ButtonType.NUNCHUK_STICK.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.NUNCHUK_STICK_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             // Horizontal dpad
             .putFloat(
-                ButtonType.WIIMOTE_RIGHT.toString() + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_RIGHT.toString() + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_RIGHT_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_RIGHT.toString() + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_RIGHT.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_RIGHT_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiOnlyPortraitDefaultOverlay() {
+    private fun wiiOnlyPortraitDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -1951,57 +2140,57 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "_H" + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "_H" + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_A_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_A.toString() + "_H" + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_A.toString() + "_H" + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_A_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "_H" + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "_H" + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_B_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_B.toString() + "_H" + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_B.toString() + "_H" + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_B_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "_H" + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "_H" + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_1_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_1.toString() + "_H" + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_1.toString() + "_H" + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_1_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "_H" + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "_H" + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_2_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_BUTTON_2.toString() + "_H" + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_BUTTON_2.toString() + "_H" + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_H_BUTTON_2_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "_O" + portrait + "-X",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "_O" + portrait + "-X",
                 resources.getInteger(R.integer.WIIMOTE_O_UP_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.WIIMOTE_UP.toString() + "_O" + portrait + "-Y",
+                prefix + ButtonType.WIIMOTE_UP.toString() + "_O" + portrait + "-Y",
                 resources.getInteger(R.integer.WIIMOTE_O_UP_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiClassicDefaultOverlay() {
+    private fun wiiClassicDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -2019,121 +2208,121 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_A.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_A.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_A_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_A.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_A.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_A_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_B.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_B.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_B_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_B.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_B.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_B_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_X.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_X.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_X_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_X.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_X.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_X_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_Y.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_Y.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_Y_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_Y.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_Y.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_Y_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_MINUS.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_MINUS.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_MINUS_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_MINUS.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_MINUS.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_MINUS_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_PLUS.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_PLUS.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_PLUS_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_PLUS.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_PLUS.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_PLUS_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_HOME.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_HOME.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_HOME_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_HOME.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_HOME.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_HOME_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZL.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_ZL.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZL_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZL.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_ZL.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZL_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZR.toString() + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_ZR.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZR_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZR.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_ZR.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZR_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_DPAD_UP.toString() + "-X",
+                prefix + ButtonType.CLASSIC_DPAD_UP.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_DPAD_UP_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_DPAD_UP.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_DPAD_UP.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_DPAD_UP_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_LEFT.toString() + "-X",
+                prefix + ButtonType.CLASSIC_STICK_LEFT.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_STICK_LEFT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_LEFT.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_STICK_LEFT.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_STICK_LEFT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_RIGHT.toString() + "-X",
+                prefix + ButtonType.CLASSIC_STICK_RIGHT.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_STICK_RIGHT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_RIGHT.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_STICK_RIGHT.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_STICK_RIGHT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_L.toString() + "-X",
+                prefix + ButtonType.CLASSIC_TRIGGER_L.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_L_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_L.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_TRIGGER_L.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_L_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_R.toString() + "-X",
+                prefix + ButtonType.CLASSIC_TRIGGER_R.toString() + "-X",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_R_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_R.toString() + "-Y",
+                prefix + ButtonType.CLASSIC_TRIGGER_R.toString() + "-Y",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_R_Y).toFloat() / 1000 * maxY
             )
             .apply()
     }
 
-    private fun wiiClassicPortraitDefaultOverlay() {
+    private fun wiiClassicPortraitDefaultOverlay(prefix: String = "") {
         // Get screen size
         val display = (context as Activity).windowManager.defaultDisplay
         val outMetrics = DisplayMetrics()
@@ -2152,125 +2341,125 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // to a decimal before multiplying by MAX X/Y.
         preferences.edit()
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_A.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_A.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_A_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_A.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_A.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_A_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_B.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_B.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_B_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_B.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_B.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_B_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_X.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_X.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_X_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_X.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_X.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_X_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_Y.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_Y.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_Y_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_Y.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_Y.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_Y_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_MINUS.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_MINUS.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_MINUS_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_MINUS.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_MINUS.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_MINUS_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_PLUS.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_PLUS.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_PLUS_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_PLUS.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_PLUS.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_PLUS_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_HOME.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_HOME.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_HOME_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_HOME.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_HOME.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_HOME_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZL.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_ZL.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZL_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZL.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_ZL.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZL_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZR.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_BUTTON_ZR.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZR_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_BUTTON_ZR.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_BUTTON_ZR.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_BUTTON_ZR_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_DPAD_UP.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_DPAD_UP.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_DPAD_UP_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_DPAD_UP.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_DPAD_UP.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_DPAD_UP_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_LEFT.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_STICK_LEFT.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_STICK_LEFT_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_LEFT.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_STICK_LEFT.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_STICK_LEFT_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_RIGHT.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_STICK_RIGHT.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_STICK_RIGHT_PORTRAIT_X)
                     .toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_STICK_RIGHT.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_STICK_RIGHT.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_STICK_RIGHT_PORTRAIT_Y)
                     .toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_L.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_TRIGGER_L.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_L_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_L.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_TRIGGER_L.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_L_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_R.toString() + portrait + "-X",
+                prefix + ButtonType.CLASSIC_TRIGGER_R.toString() + portrait + "-X",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_R_PORTRAIT_X).toFloat() / 1000 * maxX
             )
             .putFloat(
-                ButtonType.CLASSIC_TRIGGER_R.toString() + portrait + "-Y",
+                prefix + ButtonType.CLASSIC_TRIGGER_R.toString() + portrait + "-Y",
                 resources.getInteger(R.integer.CLASSIC_TRIGGER_R_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .apply()
@@ -2283,6 +2472,28 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         const val OVERLAY_WIIMOTE_NUNCHUK = 3
         const val OVERLAY_WIIMOTE_CLASSIC = 4
         const val OVERLAY_NONE = 5
+        // CryOfAbyssTEAM Dual Layout: SharedPreferences prefix for Layout 2
+        // keys, and the reserved id of the layout switch toggle (never a real
+        // ButtonType, so its keys can never collide with a control's keys).
+        private const val LAYOUT_2_PREFIX = "L2-"
+        private const val LAYOUT_TOGGLE_ID = -1
+
+        // Every positioned element of the GameCube overlay family, used to
+        // seed Layout 2 from Layout 1. The D-Pad is stored under BUTTON_UP.
+        private val GC_LAYOUT_ELEMENTS = listOf(
+            ButtonType.BUTTON_A,
+            ButtonType.BUTTON_B,
+            ButtonType.BUTTON_X,
+            ButtonType.BUTTON_Y,
+            ButtonType.BUTTON_Z,
+            ButtonType.BUTTON_START,
+            ButtonType.TRIGGER_L,
+            ButtonType.TRIGGER_R,
+            ButtonType.BUTTON_UP,
+            ButtonType.STICK_MAIN,
+            ButtonType.STICK_C
+        )
+
         private const val DISABLED_GAMECUBE_CONTROLLER = 0
         private const val EMULATED_GAMECUBE_CONTROLLER = 6
         private const val EMULATED_AM_BASEBOARD = 11
@@ -2378,9 +2589,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
             }
     }
 
+    private fun layoutPrefix(): String = if (activeLayout == 2) LAYOUT_2_PREFIX else ""
+
     private fun getXKey(sharedPrefsId: Int, controller: Int, orientation: String): String =
-        getKey(sharedPrefsId, controller, orientation, "-X")
+        layoutPrefix() + getKey(sharedPrefsId, controller, orientation, "-X")
 
     private fun getYKey(sharedPrefsId: Int, controller: Int, orientation: String): String =
-        getKey(sharedPrefsId, controller, orientation, "-Y")
+        layoutPrefix() + getKey(sharedPrefsId, controller, orientation, "-Y")
 }
