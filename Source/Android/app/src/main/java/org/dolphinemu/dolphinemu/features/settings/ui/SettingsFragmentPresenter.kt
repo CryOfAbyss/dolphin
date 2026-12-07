@@ -1582,9 +1582,9 @@ class SettingsFragmentPresenter(
         }, R.string.real_balance_board, 0))
     }
 
-    // NFS ProStreet: simplified Graphics page. Only the options needed for the game are listed.
-    // The original submenus (Enhancements, Hacks, Statistics, Advanced, GPU Drivers) are kept in
-    // the code below, they are just not shown from this page.
+    // NFS ProStreet: simplified Graphics page. The options needed for the game are listed first
+    // as quick items; the original submenus (Enhancements, Hacks, Statistics, Advanced,
+    // GPU Drivers) follow below them so that every setting stays reachable from this page.
     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
         sl.add(HeaderSetting(context, R.string.graphics_general, 0))
         sl.add(
@@ -1675,6 +1675,36 @@ class SettingsFragmentPresenter(
                 0
             )
         )
+
+        sl.add(HeaderSetting(context, R.string.graphics_more_settings, 0))
+        sl.add(
+            SubmenuSetting(
+                context, R.string.enhancements_submenu, MenuTag.ENHANCEMENTS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.hacks_submenu, MenuTag.HACKS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.statistics_submenu, MenuTag.STATISTICS
+            )
+        )
+        sl.add(
+            SubmenuSetting(
+                context, R.string.advanced_graphics_submenu, MenuTag.ADVANCED_GRAPHICS
+            )
+        )
+
+        if (this.gpuDriver != null && this.gameId.isNullOrEmpty() && NativeLibrary.IsUninitialized() && GpuDriverHelper.supportsCustomDriverLoading()) {
+            sl.add(
+                SubmenuSetting(
+                    context, R.string.gpu_driver_submenu, MenuTag.GPU_DRIVERS
+                )
+            )
+        }
     }
 
     private fun addEnhanceSettings(sl: ArrayList<SettingsItem>) {
