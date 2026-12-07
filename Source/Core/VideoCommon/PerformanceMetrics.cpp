@@ -307,7 +307,12 @@ void PerformanceMetrics::DrawImGuiStats(const float backbuffer_scale)
         window_x -= ImGui::GetWindowWidth() + window_padding;
       clamp_window_position();
       if (g_ActiveConfig.bShowFPS)
+      {
         ImGui::TextColored(ImVec4(r, g, b, 1.0f), "FPS:%7.2lf", fps);
+        // CryOfAbyssTEAM watermark: drawn directly under the FPS readout and
+        // gated by the same Show FPS setting, so it never appears on its own.
+        ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.0f, 1.0f), "CryOfAbyssTEAM");
+      }
       if (g_ActiveConfig.bShowFTimes)
       {
         ImGui::TextColored(ImVec4(r, g, b, 1.0f), "dt:%6.2lfms",
