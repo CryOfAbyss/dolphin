@@ -212,13 +212,12 @@ const std::vector<std::unique_ptr<VideoBackendBase>>& VideoBackendBase::GetAvail
     backends.push_back(std::make_unique<Vulkan::VideoBackend>());
 #endif
 #ifdef HAS_OPENGL
-#ifdef ANDROID
-    // Emplace the OpenGL backend at the beginning so it takes precedence over Vulkan.
-    // On Android, we prefer OpenGL over Vulkan due to OpenGL supporting more features.
-    backends.emplace(backends.begin(), std::make_unique<OGL::VideoBackend>());
-#else
+    // CryOfAbyssTEAM: unlike upstream, do not emplace OpenGL at the beginning on
+    // Android. Vulkan stays first in the list, which makes it the default backend
+    // (the first backend is what GetDefaultBackendConfigName() reports). A/B-tested
+    // on the target hardware (Helio G99 / Mali-G57 MC2): Vulkan clearly outperforms
+    // OpenGL there. OpenGL remains fully selectable in Graphics settings.
     backends.push_back(std::make_unique<OGL::VideoBackend>());
-#endif
 #endif
 #ifdef __APPLE__
     backends.emplace(backends.begin(), std::make_unique<Metal::VideoBackend>());
