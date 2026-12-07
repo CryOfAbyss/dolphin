@@ -77,11 +77,13 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         // CryOfAbyssTEAM: fake-glass header band (toolbar, tabs and the
         // Graphics/Controls shortcut row all live inside the app bar)
         // and a grain-textured background behind the game grid, both
-        // from the shared GlassBackground helper. The toolbar's own
-        // opaque surface background is cleared so the glass shows
-        // through; only backgrounds are styled, text stays sharp.
+        // from the shared GlassBackground helper. The toolbar's and
+        // the tab strip's own opaque surface backgrounds are cleared
+        // so the glass shows through; only backgrounds are styled,
+        // text stays sharp.
         binding.appbarMain.background = GlassBackground.create(this)
         binding.toolbarMain.setBackgroundColor(Color.TRANSPARENT)
+        binding.tabsPlatforms.setBackgroundColor(Color.TRANSPARENT)
         binding.root.background = GlassBackground.createBackground(this)
 
         // Set up the FAB.
