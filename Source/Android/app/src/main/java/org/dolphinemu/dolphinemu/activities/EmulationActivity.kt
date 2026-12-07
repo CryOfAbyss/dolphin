@@ -458,6 +458,15 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             menu.findItem(R.id.menu_emulation_ir_recenter).isChecked =
                 BooleanSetting.MAIN_IR_ALWAYS_RECENTER.boolean
         }
+        if (!wii) {
+            // CryOfAbyssTEAM Dual Layout: name the layout this item switches to
+            menu.findItem(R.id.menu_emulation_switch_layout).title = getString(
+                if (emulationFragment?.getActiveOverlayLayout() == 2)
+                    R.string.emulation_switch_to_layout_1
+                else
+                    R.string.emulation_switch_to_layout_2
+            )
+        }
         popup.setOnMenuItemClickListener { item: MenuItem -> onOptionsItemSelected(item) }
         popup.show()
     }
@@ -492,6 +501,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     fun handleMenuAction(menuAction: Int) {
         when (menuAction) {
             MENU_ACTION_EDIT_CONTROLS_PLACEMENT -> editControlsPlacement()
+            MENU_ACTION_SWITCH_LAYOUT -> switchOverlayLayout()
             MENU_ACTION_RESET_OVERLAY -> resetOverlay()
             MENU_ACTION_TOGGLE_CONTROLS -> toggleControls()
             MENU_ACTION_LATCHING_CONTROLS -> latchingControls()
@@ -553,6 +563,16 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             closeSubmenu()
             closeMenu()
             emulationFragment?.startConfiguringControls()
+        }
+    }
+
+    // CryOfAbyssTEAM Dual Layout: switch the GameCube overlay between
+    // Layout 1 and Layout 2. Also used to pick which layout the editor edits.
+    private fun switchOverlayLayout() {
+        val target = if (emulationFragment?.getActiveOverlayLayout() == 2) 1 else 2
+        emulationFragment?.setActiveOverlayLayout(target)
+        if (emulationFragment?.isConfiguringControls == true) {
+            emulationFragment?.updateDoneButtonLabel()
         }
     }
 
@@ -960,11 +980,21 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     }
 
     private fun resetOverlay() {
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.emulation_touch_overlay_reset))
-            .setPositiveButton(R.string.yes) { _: DialogInterface?, _: Int ->
-                emulationFragment?.resetInputOverlay()
-            }
+        // CryOfAbyssTEAM Dual Layout: on the GameCube overlay the reset only
+        // affects the active layout, and the dialog says which one it is.
+        if (InputOverlay.configuredControllerType == InputOverlay.OVERLAY_GAMECUBE) {
+            builder.setMessage(
+                getString(
+                    R.string.emulation_touch_overlay_reset_layout,
+                    emulationFragment?.getActiveOverlayLayout() ?: 1
+                )
+            )
+        }
+        builder.setPositiveButton(R.string.yes) { _: DialogInterface?, _: Int ->
+            emulationFragment?.resetInputOverlay()
+        }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -1094,10 +1124,12 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         const val MENU_ACTION_INFINITY_BASE = 37
         const val MENU_ACTION_LATCHING_CONTROLS = 38
         const val MENU_ACTION_RESET = 39;
+        const val MENU_ACTION_SWITCH_LAYOUT = 40
 
         init {
             buttonsActionsMap.apply {
                 append(R.id.menu_emulation_edit_layout, MENU_ACTION_EDIT_CONTROLS_PLACEMENT)
+                append(R.id.menu_emulation_switch_layout, MENU_ACTION_SWITCH_LAYOUT)
                 append(R.id.menu_emulation_toggle_controls, MENU_ACTION_TOGGLE_CONTROLS)
                 append(R.id.menu_emulation_latching_controls, MENU_ACTION_LATCHING_CONTROLS)
                 append(R.id.menu_emulation_adjust_scale, MENU_ACTION_ADJUST_SCALE)

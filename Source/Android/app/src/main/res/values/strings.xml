@@ -649,7 +649,10 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="emulation_refresh_wiimotes">Refresh Wii Remotes</string>
     <string name="emulation_overlay_controls">Overlay Controls</string>
     <string name="emulation_edit_layout">Edit Layout</string>
+    <string name="emulation_switch_to_layout_1">Switch to Layout 1</string>
+    <string name="emulation_switch_to_layout_2">Switch to Layout 2</string>
     <string name="emulation_done">Done</string>
+    <string name="emulation_done_editing_layout">Done (Layout %1$d)</string>
     <string name="emulation_toggle_controls">Toggle Controls</string>
     <string name="emulation_latching_controls">Latching Controls</string>
     <string name="emulation_toggle_all">Toggle All</string>
@@ -661,6 +664,7 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="emulation_more_controller_settings">More Settings</string>
     <string name="emulation_menu_help">Press Back to access the menu.\nLong press Back to exit emulation.</string>
     <string name="emulation_touch_overlay_reset">Reset Overlay</string>
+    <string name="emulation_touch_overlay_reset_layout">Reset Layout %1$d to the default positions? The other layout is not affected.</string>
     <string name="emulation_ir_group">Touch IR Pointer</string>
     <string name="emulation_ir_recenter">Always recenter</string>
     <string name="emulation_ir_mode">IR Mode</string>

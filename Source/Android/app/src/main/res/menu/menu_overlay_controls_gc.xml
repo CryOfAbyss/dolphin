@@ -7,6 +7,10 @@
         android:title="@string/emulation_edit_layout"/>
 
     <item
+        android:id="@+id/menu_emulation_switch_layout"
+        android:title="@string/emulation_switch_to_layout_2"/>
+
+    <item
         android:id="@+id/menu_emulation_toggle_controls"
         android:title="@string/emulation_toggle_controls"/>
 

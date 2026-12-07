@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.NativeLibrary
+import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
@@ -146,6 +147,16 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     fun resetInputOverlay() = inputOverlay?.resetButtonPlacement()
 
+    // CryOfAbyssTEAM Dual Layout passthroughs
+    fun getActiveOverlayLayout(): Int = inputOverlay?.activeLayout ?: 1
+
+    fun setActiveOverlayLayout(layout: Int) = inputOverlay?.setActiveLayout(layout)
+
+    fun updateDoneButtonLabel() {
+        binding.doneControlConfig?.text =
+            getString(R.string.emulation_done_editing_layout, getActiveOverlayLayout())
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         // We purposely don't do anything here.
         // All work is done in surfaceChanged, which we are guaranteed to get even for surface creation.
@@ -178,10 +189,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun startConfiguringControls() {
         binding.doneControlConfig?.visibility = View.VISIBLE
         inputOverlay?.editMode = true
+        updateDoneButtonLabel()
     }
 
     fun stopConfiguringControls() {
         binding.doneControlConfig?.visibility = View.GONE
+        binding.doneControlConfig?.setText(R.string.emulation_done)
         inputOverlay?.editMode = false
     }
 
