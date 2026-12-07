@@ -71,6 +71,18 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      */
     var editResizeMode = false
 
+    /**
+     * CryOfAbyssTEAM: standalone editor hosting (OverlayEditorActivity).
+     * While [standaloneEditorHost] is true there is no emulation session:
+     * the family being built comes from [standaloneEditorFamily] instead
+     * of the native-driven configuredControllerType, the per-game
+     * Underground Layout 2 can never activate, and the native controller
+     * registration is never touched. Both properties keep their defaults
+     * in-game, where every path below then behaves exactly as before.
+     */
+    var standaloneEditorHost = false
+    var standaloneEditorFamily = OVERLAY_GAMECUBE
+
     private var resizeButton: InputOverlayDrawableButton? = null
     private var resizeDpad: InputOverlayDrawableDpad? = null
     private var resizeJoystick: InputOverlayDrawableJoystick? = null
@@ -1640,7 +1652,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * paused or not started.
      */
     private fun refreshControls(keepControllerRegistration: Boolean) {
-        if (!keepControllerRegistration) {
+        // A standalone editor host has no emulation session, so the native
+        // registration is left untouched no matter what the caller asked
+        // for: registering would be meaningless there, and churning it is
+        // exactly what the keepControllerRegistration path exists to avoid.
+        val keepRegistration = keepControllerRegistration || standaloneEditorHost
+        if (!keepRegistration) {
             unregisterControllers()
         }
 
@@ -1657,17 +1674,27 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         val orientation =
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "-Portrait" else ""
 
-        controllerType = configuredControllerType
+        controllerType = effectiveControllerType()
 
-        val controllerSetting =
-            if (NativeLibrary.IsEmulatingWii()) IntSetting.MAIN_OVERLAY_WII_CONTROLLER else IntSetting.MAIN_OVERLAY_GC_CONTROLLER
-        val controllerIndex = controllerSetting.int
+        val controllerIndex = if (standaloneEditorHost) {
+            // No emulated console to ask which controller is in use: the
+            // standalone editor always edits the first controller of the
+            // chosen family. The index only feeds the drawables' control
+            // ids, which are inert while editing.
+            if (controllerType == OVERLAY_GAMECUBE) 0 else 4
+        } else {
+            val controllerSetting =
+                if (NativeLibrary.IsEmulatingWii()) IntSetting.MAIN_OVERLAY_WII_CONTROLLER else IntSetting.MAIN_OVERLAY_GC_CONTROLLER
+            controllerSetting.int
+        }
 
-        if (BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean) {
+        // A standalone editor must show the controls even when the
+        // in-game overlay is toggled off; arranging them is its only job.
+        if (standaloneEditorHost || BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean) {
             // Add all the enabled overlay items back to the HashSet.
             when (controllerType) {
                 OVERLAY_GAMECUBE -> {
-                    if (getSettingForSIDevice(controllerIndex).int == DISABLED_GAMECUBE_CONTROLLER && isFirstRun) {
+                    if (!standaloneEditorHost && getSettingForSIDevice(controllerIndex).int == DISABLED_GAMECUBE_CONTROLLER && isFirstRun) {
                         Toast.makeText(
                             context,
                             R.string.disabled_gc_overlay_notice,
@@ -1676,7 +1703,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     }
 
                     this.controllerIndex = controllerIndex
-                    if (!keepControllerRegistration) {
+                    if (!keepRegistration) {
                         InputOverrider.registerGameCube(this.controllerIndex)
                         gcPadRegistered[this.controllerIndex] = true
                     }
@@ -1694,7 +1721,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 OVERLAY_WIIMOTE,
                 OVERLAY_WIIMOTE_SIDEWAYS -> {
                     this.controllerIndex = controllerIndex - 4
-                    if (!keepControllerRegistration) {
+                    if (!keepRegistration) {
                         InputOverrider.registerWii(this.controllerIndex)
                         wiimoteRegistered[this.controllerIndex] = true
                     }
@@ -1704,7 +1731,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
                 OVERLAY_WIIMOTE_NUNCHUK -> {
                     this.controllerIndex = controllerIndex - 4
-                    if (!keepControllerRegistration) {
+                    if (!keepRegistration) {
                         InputOverrider.registerWii(this.controllerIndex)
                         wiimoteRegistered[this.controllerIndex] = true
                     }
@@ -1715,7 +1742,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
                 OVERLAY_WIIMOTE_CLASSIC -> {
                     this.controllerIndex = controllerIndex - 4
-                    if (!keepControllerRegistration) {
+                    if (!keepRegistration) {
                         InputOverrider.registerWii(this.controllerIndex)
                         wiimoteRegistered[this.controllerIndex] = true
                     }
@@ -1735,6 +1762,27 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         isFirstRun = false
         invalidate()
+    }
+
+    /**
+     * CryOfAbyssTEAM: switches the family a standalone editor host is
+     * editing (GameCube / Wii Remote+Nunchuk / Classic Controller) and
+     * rebuilds for it. Only meaningful while [standaloneEditorHost] is
+     * set; in-game the family keeps coming from the running game. The
+     * rebuild goes through the registration-preserving path, like a
+     * layout switch.
+     */
+    fun setStandaloneEditorFamily(family: Int) {
+        if (!standaloneEditorHost || family == standaloneEditorFamily) {
+            return
+        }
+        standaloneEditorFamily = family
+        buttonBeingConfigured = null
+        dpadBeingConfigured = null
+        joystickBeingConfigured = null
+        toggleBeingConfigured = null
+        menuButtonBeingConfigured = null
+        refreshControls(keepControllerRegistration = true)
     }
 
     /**
@@ -1954,7 +2002,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     fun resetButtonPlacement() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        val controller = configuredControllerType
+        val controller = effectiveControllerType()
         if (controller == OVERLAY_GAMECUBE) {
             // Dual Layout: reset only the active layout's positions.
             if (isLandscape) {
@@ -3399,7 +3447,21 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      */
     private fun isUndergroundLayout2(): Boolean = activeLayout == 2 && isUndergroundRunning()
 
+    /**
+     * The controller family this overlay builds: the standalone editor's
+     * explicit choice while it hosts the overlay, otherwise the
+     * native-driven configured type of the running game.
+     */
+    private fun effectiveControllerType(): Int =
+        if (standaloneEditorHost) standaloneEditorFamily else configuredControllerType
+
     private fun isUndergroundRunning(): Boolean {
+        // A standalone editor host has no running game, so the per-game
+        // Underground Layout 2 can never be in effect there; only the
+        // global Layout 1 / Layout 2 key spaces are edited standalone.
+        if (standaloneEditorHost) {
+            return false
+        }
         undergroundRunning?.let { return it }
         val gameId = runCatching { NativeLibrary.GetCurrentGameID() }.getOrNull() ?: return false
         return (gameId == UNDERGROUND_GAME_ID).also { undergroundRunning = it }

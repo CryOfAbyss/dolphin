@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CryOfAbyssTEAM: standalone overlay layout editor
+     (OverlayEditorActivity). A family switcher bar and the same editor
+     top bar as fragment_emulation.xml sit above a bare InputOverlay on
+     a plain dark background; while editing the bars shrink the overlay,
+     so no control is ever hidden behind a panel. The bars' fake-glass
+     backgrounds are applied from code, like in EmulationFragment. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF000000"
+    android:orientation="vertical"
+    tools:context="org.dolphinemu.dolphinemu.activities.OverlayEditorActivity">
+
+    <LinearLayout
+        android:id="@+id/editor_family_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="@dimen/spacing_small">
+
+        <Button
+            android:id="@+id/editor_family_gc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/gamecube_submenu" />
+
+        <Button
+            android:id="@+id/editor_family_wii"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            tools:text="Wii Remote + Nunchuk" />
+
+        <Button
+            android:id="@+id/editor_family_classic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/extension_classic" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/editor_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="@dimen/spacing_small">
+
+        <Button
+            android:id="@+id/editor_layout_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_layout" />
+
+        <Button
+            android:id="@+id/editor_move_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_move" />
+
+        <Button
+            android:id="@+id/editor_resize_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_resize" />
+
+        <Button
+            android:id="@+id/editor_reset_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_touch_overlay_reset" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/done_control_config"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/spacing_small"
+            android:text="@string/emulation_done" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- The onscreen input overlay, hosted without a game: it
+             renders and edits purely from SharedPreferences. -->
+        <org.dolphinemu.dolphinemu.overlay.InputOverlay
+            android:id="@+id/surface_input_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+    </FrameLayout>
+</LinearLayout>

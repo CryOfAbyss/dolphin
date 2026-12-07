@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
+import org.dolphinemu.dolphinemu.activities.OverlayEditorActivity
 import org.dolphinemu.dolphinemu.activities.UserDataActivity
 import org.dolphinemu.dolphinemu.features.input.model.ControlGroupEnabledSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting
@@ -386,6 +387,13 @@ class SettingsFragmentPresenter(
     // the same GameCube Pad and Wii Remote settings pages that the settings
     // root links to; nothing is duplicated or stored separately.
     private fun addControlsSettings(sl: ArrayList<SettingsItem>) {
+        // CryOfAbyssTEAM: standalone touch-overlay layout editor. It edits
+        // the same SharedPreferences layouts the in-game editor writes, so
+        // it belongs next to the controller pages it complements.
+        sl.add(
+            RunRunnable(
+                context, R.string.emulation_edit_layout, 0, 0, 0, false
+            ) { OverlayEditorActivity.launch(context) })
         sl.add(SubmenuSetting(context, R.string.gcpad_settings, MenuTag.GCPAD_TYPE))
         if (settings!!.isWii) {
             sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))

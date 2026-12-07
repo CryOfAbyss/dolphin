@@ -97,6 +97,13 @@
             android:label="@string/cheats"/>
 
         <activity
+            android:name=".activities.OverlayEditorActivity"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false"
+            android:theme="@style/Theme.Dolphin.Main"
+            android:label="@string/emulation_edit_layout"/>
+
+        <activity
             android:name=".activities.EmulationActivity"
             android:screenOrientation="sensorLandscape"
             android:exported="false"
