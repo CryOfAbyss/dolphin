@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.util.AttributeSet
+import android.view.Choreographer
 import android.view.View
 import kotlin.math.sin
 
@@ -30,7 +31,14 @@ import kotlin.math.sin
  *
  * The phase only advances while the view is told to run
  * (MainActivity starts it in onResume and stops it in onPause), so
- * it costs nothing outside the home screen.
+ * it costs nothing outside the home screen. The advance is driven
+ * by a Choreographer frame callback and computed from the real
+ * elapsed time between vsync timestamps -- never a fixed per-frame
+ * step -- so the drift speed is identical at 60, 90 and 120 Hz, and
+ * a dropped frame simply advances the phase by the time that truly
+ * passed instead of juddering. One clamp: a single step is capped
+ * (see MAX_FRAME_SECONDS) so a long stall can never make the wave
+ * visibly leap when frames resume.
  */
 class XmbWaveView @JvmOverloads constructor(
     context: Context,
@@ -86,20 +94,43 @@ class XmbWaveView @JvmOverloads constructor(
     private var lastFrameTimeNanos = 0L
     private var running = false
 
+    private val choreographer = Choreographer.getInstance()
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) {
+                return
+            }
+            if (lastFrameTimeNanos != 0L) {
+                val elapsedSeconds =
+                    (frameTimeNanos - lastFrameTimeNanos) / 1_000_000_000f
+                phase += elapsedSeconds.coerceAtMost(MAX_FRAME_SECONDS) / CYCLE_SECONDS
+            }
+            lastFrameTimeNanos = frameTimeNanos
+            invalidate()
+            choreographer.postFrameCallback(this)
+        }
+    }
+
     fun startWave() {
         if (!running) {
             running = true
+            // Restart the clock so the stopped interval never counts
+            // as elapsed time on the first frame back.
             lastFrameTimeNanos = 0L
+            choreographer.postFrameCallback(frameCallback)
             invalidate()
         }
     }
 
     fun stopWave() {
         running = false
+        choreographer.removeFrameCallback(frameCallback)
     }
 
     override fun onDetachedFromWindow() {
         running = false
+        choreographer.removeFrameCallback(frameCallback)
         super.onDetachedFromWindow()
     }
 
@@ -109,7 +140,6 @@ class XmbWaveView @JvmOverloads constructor(
         val width = width.toFloat()
         val height = height.toFloat()
         if (width == 0f || height == 0f) {
-            scheduleNextFrame()
             return
         }
 
@@ -119,8 +149,6 @@ class XmbWaveView @JvmOverloads constructor(
         for (band in bands) {
             drawBand(canvas, band, width, height, density)
         }
-
-        scheduleNextFrame()
     }
 
     private fun drawBackground(canvas: Canvas, width: Float, height: Float) {
@@ -191,22 +219,13 @@ class XmbWaveView @JvmOverloads constructor(
         canvas.drawPath(crestPath, crestPaint)
     }
 
-    private fun scheduleNextFrame() {
-        if (!running) {
-            return
-        }
-
-        val now = System.nanoTime()
-        if (lastFrameTimeNanos != 0L) {
-            val elapsedSeconds = (now - lastFrameTimeNanos) / 1_000_000_000f
-            phase += elapsedSeconds / CYCLE_SECONDS
-        }
-        lastFrameTimeNanos = now
-        postInvalidateOnAnimation()
-    }
-
     private companion object {
         const val STEP_PX = 6f
         const val CYCLE_SECONDS = 26f
+
+        // Cap on one frame's phase advance (0.1 s of drift): absorbs
+        // long stalls so the wave never leaps, while ordinary dropped
+        // frames (16-33 ms) pass through untouched.
+        const val MAX_FRAME_SECONDS = 0.1f
     }
 }

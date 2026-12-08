@@ -16,7 +16,7 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -67,6 +67,12 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     override var themeId = 0
 
     private val presenter = MainPresenter(this, this)
+
+    // One shared soft curve (Material's FastOutSlowIn control points)
+    // for every category-switch motion, so the icons, labels,
+    // underline and list all move as a single gesture and nothing
+    // pops. Interpolators are immutable, so sharing one is safe.
+    private val categoryInterpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     private lateinit var binding: ActivityMainBinding
 
@@ -185,12 +191,17 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         )
         binding.swipeRefresh.setOnRefreshListener(this)
 
-        // The old add-directory FAB now lives in the category bar as
-        // the "Tambah" item: same action, but it is NOT a category --
-        // tapping it never changes the selection or the list.
+        // The "Tambah" item in the category bar is NOT a category --
+        // tapping it never changes the selection or the list. Since
+        // the dedup decision (user, 2026-12-08) it runs Open File --
+        // pick one game file and boot it directly, through the exact
+        // presenter path the old Pengaturan "Open File" entry used --
+        // instead of duplicating Folder Game's add-folder flow. (The
+        // TV add-directory card still lands in the presenter's own
+        // cat_add branch; this phone wiring never goes through it.)
         binding.catAdd.setOnClickListener {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
-                presenter.launchFileListActivity()
+                presenter.handleOptionSelection(R.id.menu_open_file, this)
             }
         }
 
@@ -475,7 +486,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             .translationX(0f)
             .alpha(1f)
             .setDuration(CATEGORY_ANIM_MS)
-            .setInterpolator(DecelerateInterpolator())
+            .setInterpolator(categoryInterpolator)
             .start()
     }
 
@@ -497,7 +508,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                 val startSize = iconParams.width
                 ValueAnimator.ofInt(startSize, targetSize).apply {
                     this.duration = CATEGORY_ANIM_MS
-                    interpolator = DecelerateInterpolator()
+                    interpolator = categoryInterpolator
                     addUpdateListener { animator ->
                         val size = animator.animatedValue as Int
                         val params = views.icon.layoutParams
@@ -516,6 +527,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             views.icon.animate()
                 .alpha(if (selected) 1f else 0.75f)
                 .setDuration(duration)
+                .setInterpolator(categoryInterpolator)
                 .start()
             // The label keeps its 11sp layout size and scales instead,
             // so the text grows smoothly instead of jumping a step.
@@ -525,6 +537,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                 .scaleX(targetScale)
                 .scaleY(targetScale)
                 .setDuration(duration)
+                .setInterpolator(categoryInterpolator)
                 .start()
             views.label.setTextColor(
                 MaterialColors.getColor(
@@ -554,7 +567,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         }
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = CATEGORY_ANIM_MS
-            interpolator = DecelerateInterpolator()
+            interpolator = categoryInterpolator
             addUpdateListener {
                 slider.translationX =
                     views.container.left + (views.container.width - slider.width) / 2f
@@ -632,9 +645,10 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         rows.add(XmbRow.Entry(R.drawable.ic_settings, getString(R.string.grid_menu_settings)) {
             presenter.handleOptionSelection(R.id.menu_settings, this)
         })
-        rows.add(XmbRow.Entry(R.drawable.ic_play, getString(R.string.grid_menu_open_file)) {
-            presenter.handleOptionSelection(R.id.menu_open_file, this)
-        })
+        // No "Open File" entry here anymore: the bar's Tambah item
+        // runs that flow now (dedup, user decision 2026-12-08). The
+        // menu_open_file id, its string and the ic_play icon stay --
+        // the options menu (menu_game_grid.xml) still uses all three.
         rows.add(XmbRow.Entry(R.drawable.ic_xmb_netplay, getString(R.string.grid_menu_netplay)) {
             presenter.handleOptionSelection(R.id.menu_netplay, this)
         })
@@ -825,6 +839,6 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private companion object {
         const val PREFS_XMB = "xmb_home"
         const val KEY_LAST_CATEGORY = "last_category"
-        const val CATEGORY_ANIM_MS = 230L
+        const val CATEGORY_ANIM_MS = 320L
     }
 }
