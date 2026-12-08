@@ -216,6 +216,13 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                     startGameFileCacheService()
                 }
         }
+
+        // If initialization had not finished when restoreCategory() ran
+        // above, complete the one-time category migration now that the
+        // native config is safe to read (see restoreCategory()).
+        AfterDirectoryInitializationRunner().runWithLifecycle(this) {
+            finishRestoringCategory()
+        }
     }
 
     override fun onResume() {
@@ -384,10 +391,45 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             return XmbCategory.values().getOrElse(ordinal) { XmbCategory.GAMECUBE }
         }
 
-        // First run of the XMB home: honour the old tab setting.
+        // First run of the XMB home: honour the old tab setting. That
+        // setting lives in the native config, and reading it before
+        // DirectoryInitialization has finished races the initialization
+        // thread inside NativeLibrary.Initialize(): the two JNI calls run
+        // concurrently against a half-initialized native config and can
+        // segfault (device crash reports 2026-12-08 -- main thread in
+        // onCreate -> restoreCategory -> NativeConfig.getInt while the
+        // init thread was in NativeLibrary.Initialize). The pre-XMB home
+        // only read this setting after initialization, inside the
+        // runner-gated setPlatformTabsAndStartGameFileCacheService().
+        // Until the directories are ready, fall back to GameCube;
+        // finishRestoringCategory() performs the read once it is safe
+        // and persists the result, so later launches never reach here.
+        if (!DirectoryInitialization.areDolphinDirectoriesReady()) {
+            return XmbCategory.GAMECUBE
+        }
+
         return when (IntSetting.MAIN_LAST_PLATFORM_TAB.int) {
             PlatformTab.WII.toInt(), PlatformTab.WIIWARE.toInt() -> XmbCategory.WII
             else -> XmbCategory.GAMECUBE
+        }
+    }
+
+    /**
+     * Completes the one-time migration of the old last-platform tab
+     * setting into the XMB category preference. Only called via
+     * [AfterDirectoryInitializationRunner], i.e. once the native config
+     * is safe to read. Persists the outcome so the native read never
+     * has to happen during onCreate again.
+     */
+    private fun finishRestoringCategory() {
+        val prefs = getSharedPreferences(PREFS_XMB, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_LAST_CATEGORY)) {
+            return
+        }
+        val restored = restoreCategory()
+        prefs.edit().putInt(KEY_LAST_CATEGORY, restored.ordinal).apply()
+        if (restored != currentCategory) {
+            selectCategory(restored)
         }
     }
 
