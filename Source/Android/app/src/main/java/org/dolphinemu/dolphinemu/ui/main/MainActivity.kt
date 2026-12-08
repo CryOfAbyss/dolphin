@@ -71,9 +71,9 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private val presenter = MainPresenter(this, this)
 
     // One shared soft curve (Material's FastOutSlowIn control points)
-    // for every category-switch motion, so the icons, labels,
-    // underline and list all move as a single gesture and nothing
-    // pops. Interpolators are immutable, so sharing one is safe.
+    // for every category-switch motion, so the icons, labels and
+    // list all move as a single gesture and nothing pops.
+    // Interpolators are immutable, so sharing one is safe.
     private val categoryInterpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     private lateinit var binding: ActivityMainBinding
@@ -521,10 +521,12 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
     /**
      * Styles the category bar. With [animate] the icons glide between
-     * the resting (26dp) and selected (36dp) sizes while fading, the
-     * labels scale between 11sp and ~13sp, and the underline slider
-     * glides to the newly selected item; without it everything snaps,
-     * which is what the first layout in onCreate wants.
+     * the resting (26dp) and selected (36dp) sizes while fading and
+     * the labels scale between 11sp and ~13sp; without it everything
+     * snaps, which is what the first layout in onCreate wants. There
+     * is deliberately no underline under the selected label (user
+     * decision 2026-12-08: "Ganggu, hilangkan") -- selection reads
+     * from the icon size/brightness and the label emphasis alone.
      */
     private fun applyCategoryBarStyling(animate: Boolean = false) {
         val density = resources.displayMetrics.density
@@ -574,34 +576,6 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                     if (selected) R.attr.colorOnSurface else R.attr.colorOnSurfaceVariant
                 )
             )
-        }
-        moveUnderline(animate)
-    }
-
-    /**
-     * Positions the single selection underline under the current
-     * category. Animated, it tracks the selected container's live
-     * centre every frame, so it stays glued under the item even while
-     * the icons are still resizing around it.
-     */
-    private fun moveUnderline(animate: Boolean) {
-        val slider = binding.underlineSlider
-        val views = categoryViews[currentCategory] ?: return
-        if (!animate) {
-            slider.post {
-                slider.translationX =
-                    views.container.left + (views.container.width - slider.width) / 2f
-            }
-            return
-        }
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = CATEGORY_ANIM_MS
-            interpolator = categoryInterpolator
-            addUpdateListener {
-                slider.translationX =
-                    views.container.left + (views.container.width - slider.width) / 2f
-            }
-            start()
         }
     }
 

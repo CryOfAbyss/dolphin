@@ -533,7 +533,7 @@
     <string name="xmb_background">Background</string>
     <string name="xmb_background_section_source">Latar HOME</string>
     <string name="xmb_background_default">Default</string>
-    <string name="xmb_background_default_subtitle">Gelombang Navy bawaan CryOfAbyssTEAM</string>
+    <string name="xmb_background_default_subtitle">Gelombang khas PPSSPP — versi CryOfAbyssTEAM</string>
     <string name="xmb_background_custom">Kustom</string>
     <string name="xmb_background_custom_subtitle">Gambar atau GIF punya pengguna sendiri</string>
     <string name="xmb_background_pick">Pilih Gambar / GIF</string>

@@ -73,8 +73,9 @@
 
         <!-- Category bar: the selected category is larger and bright,
              the others smaller and dimmed (styled from MainActivity).
-             The selection underline is a single slider view that glides
-             to the newly selected item when the category changes. -->
+             No underline under the selected label (user decision
+             2026-12-08: it was distracting); the size/brightness and
+             label emphasis carry the selection on their own. -->
         <FrameLayout
             android:id="@+id/category_bar_wrap"
             android:layout_width="0dp"
@@ -215,23 +216,9 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="11sp" />
 
-                <View
-                    android:layout_width="28dp"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="4dp"
-                    android:visibility="invisible" />
-
             </LinearLayout>
 
         </LinearLayout>
-
-        <View
-            android:id="@+id/underline_slider"
-            android:layout_width="28dp"
-            android:layout_height="3dp"
-            android:layout_gravity="bottom|start"
-            android:layout_marginBottom="10dp"
-            android:background="?attr/colorPrimary" />
 
         </FrameLayout>
 

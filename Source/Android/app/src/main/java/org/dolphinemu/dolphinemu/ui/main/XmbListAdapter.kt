@@ -232,20 +232,30 @@ class XmbListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private var gameFile: GameFile? = null
 
         init {
-            binding.root.setOnClickListener {
-                val game = gameFile ?: return@setOnClickListener
+            // Only the cover and the text block launch the game (user
+            // decision 2026-12-08): a tap on the empty stretch of the
+            // row beside them must do nothing, so the listeners live on
+            // those two views, never on the row root. The text block
+            // hugs its content (see item_xmb_game.xml), so its bounds
+            // are the cover/title/date area and nothing more.
+            val launchClick = View.OnClickListener {
+                val game = gameFile ?: return@OnClickListener
                 setSelected(bindingAdapterPosition)
                 val paths = GameFileCacheManager.findSecondDiscAndGetPaths(game)
                 EmulationActivity.launch(it.context as FragmentActivity, paths, false)
             }
-            binding.root.setOnLongClickListener {
-                val game = gameFile ?: return@setOnLongClickListener false
+            binding.imageGameCover.setOnClickListener(launchClick)
+            binding.gameTextBlock.setOnClickListener(launchClick)
+            val propertiesLongClick = View.OnLongClickListener {
+                val game = gameFile ?: return@OnLongClickListener false
                 setSelected(bindingAdapterPosition)
                 val fragment = GamePropertiesDialog.newInstance(game)
                 (it.context as FragmentActivity).supportFragmentManager.beginTransaction()
                     .add(fragment, GamePropertiesDialog.TAG).commit()
                 true
             }
+            binding.imageGameCover.setOnLongClickListener(propertiesLongClick)
+            binding.gameTextBlock.setOnLongClickListener(propertiesLongClick)
             binding.root.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     setSelected(bindingAdapterPosition)

@@ -10,7 +10,11 @@
      time, NOT pushed to the row's far right edge (user correction
      2026-12-08: "[GameCube] ke jauhan"). The selected row is marked by
      a tight glow on its text only, applied from code; there is no
-     background highlight for game rows. -->
+     background highlight for game rows. Only the cover and the text
+     block launch the game (user decision 2026-12-08): the text block
+     hugs its content (wrap_content, no weight) so the empty stretch
+     of the row to its right belongs to the root alone, which carries
+     no click listener. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -30,10 +34,10 @@
         android:scaleType="fitCenter" />
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/game_text_block"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="14dp"
-        android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
