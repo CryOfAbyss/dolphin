@@ -86,11 +86,14 @@ class SettingsFragment : Fragment(), SettingsFragmentView {
 
         val gameId = requireArguments().getString(ARGUMENT_GAME_ID)
         presenter = SettingsFragmentPresenter(this, requireContext())
-        adapter = SettingsAdapter(this, requireContext())
-        // CryOfAbyssTEAM: only the top-level navigation lists (full root,
-        // home root, Controls landing page) get the key-button treatment.
-        adapter.topLevelNavigation = menuTag == MenuTag.SETTINGS ||
-            menuTag == MenuTag.SETTINGS_HOME || menuTag == MenuTag.CONTROLS
+        adapter = SettingsAdapter(this, requireContext()).apply {
+            // CryOfAbyssTEAM: only the top-level navigation lists (full
+            // root, home root, Controls landing page) get the key-button
+            // treatment. Set on the instance itself before it is published
+            // to the nullable adapter property.
+            topLevelNavigation = menuTag == MenuTag.SETTINGS ||
+                menuTag == MenuTag.SETTINGS_HOME || menuTag == MenuTag.CONTROLS
+        }
 
         presenter.onCreate(menuTag, gameId, requireArguments())
     }
