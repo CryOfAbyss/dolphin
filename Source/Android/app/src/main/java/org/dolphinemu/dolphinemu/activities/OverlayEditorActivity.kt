@@ -19,8 +19,10 @@ import org.dolphinemu.dolphinemu.utils.GlassBackground
  * the home screen's Controls section ("Edit Layout") without starting a
  * game. It hosts a bare [InputOverlay] in edit mode over a plain dark
  * background — no emulation surface, no emulation session — with a
- * family switcher (GameCube / Wii Remote+Nunchuk / Classic Controller)
- * above the same editor top bar the in-game editor uses.
+ * family switcher (GameCube / Wii Remote+Nunchuk / Classic Controller /
+ * Sideways Wii Remote) above the same editor top bar the in-game editor
+ * uses. The sideways family exists here so its tilt-steering stick can
+ * be arranged without starting a game.
  *
  * The overlay runs in its standalone host mode (see
  * [InputOverlay.standaloneEditorHost]): the family is chosen here
@@ -38,6 +40,7 @@ class OverlayEditorActivity : AppCompatActivity() {
     private lateinit var familyGcButton: Button
     private lateinit var familyWiiButton: Button
     private lateinit var familyClassicButton: Button
+    private lateinit var familySidewaysButton: Button
     private lateinit var layoutButton: Button
     private lateinit var moveButton: Button
     private lateinit var resizeButton: Button
@@ -56,6 +59,7 @@ class OverlayEditorActivity : AppCompatActivity() {
         familyGcButton = findViewById(R.id.editor_family_gc)
         familyWiiButton = findViewById(R.id.editor_family_wii)
         familyClassicButton = findViewById(R.id.editor_family_classic)
+        familySidewaysButton = findViewById(R.id.editor_family_sideways)
         layoutButton = findViewById(R.id.editor_layout_button)
         moveButton = findViewById(R.id.editor_move_button)
         resizeButton = findViewById(R.id.editor_resize_button)
@@ -84,6 +88,7 @@ class OverlayEditorActivity : AppCompatActivity() {
         familyGcButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_GAMECUBE) }
         familyWiiButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_WIIMOTE_NUNCHUK) }
         familyClassicButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_WIIMOTE_CLASSIC) }
+        familySidewaysButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_WIIMOTE_SIDEWAYS) }
         layoutButton.setOnClickListener { switchLayout() }
         moveButton.setOnClickListener { setEditResizeMode(false) }
         resizeButton.setOnClickListener { setEditResizeMode(true) }
@@ -158,6 +163,7 @@ class OverlayEditorActivity : AppCompatActivity() {
         familyGcButton.isEnabled = family != InputOverlay.OVERLAY_GAMECUBE
         familyWiiButton.isEnabled = family != InputOverlay.OVERLAY_WIIMOTE_NUNCHUK
         familyClassicButton.isEnabled = family != InputOverlay.OVERLAY_WIIMOTE_CLASSIC
+        familySidewaysButton.isEnabled = family != InputOverlay.OVERLAY_WIIMOTE_SIDEWAYS
     }
 
     companion object {

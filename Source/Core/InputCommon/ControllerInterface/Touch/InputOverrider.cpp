@@ -91,6 +91,13 @@ const ControlsMap s_wiimote_controls_map = {{
      ControlID::WIIMOTE_IR_X},
     {{WiimoteEmu::Wiimote::IR_GROUP, ControllerEmu::ReshapableInput::Y_INPUT_OVERRIDE},
      ControlID::WIIMOTE_IR_Y},
+    // CryOfAbyssTEAM: the Tilt group (created with the name "Tilt" in
+    // WiimoteEmu::Wiimote; it has no *_GROUP constant) gets overlay
+    // overrides so the sideways layout's tilt-steering stick can drive
+    // it. EmulateTilt consumes the reshaped state exactly as it does a
+    // bound gamepad stick's, so steering stays proportional and ramped.
+    {{"Tilt", ControllerEmu::ReshapableInput::X_INPUT_OVERRIDE}, ControlID::WIIMOTE_TILT_X},
+    {{"Tilt", ControllerEmu::ReshapableInput::Y_INPUT_OVERRIDE}, ControlID::WIIMOTE_TILT_Y},
 }};
 
 const ControlsMap s_nunchuk_controls_map = {{
@@ -253,6 +260,10 @@ double GetGateRadiusAtAngle(int controller_index, ControlID stick, double angle)
   case ControlID::NUNCHUK_STICK_X:
   case ControlID::NUNCHUK_STICK_Y:
     group = Wiimote::GetNunchukGroup(controller_index, WiimoteEmu::NunchukGroup::Stick);
+    break;
+  case ControlID::WIIMOTE_TILT_X:
+  case ControlID::WIIMOTE_TILT_Y:
+    group = Wiimote::GetWiimoteGroup(controller_index, WiimoteEmu::WiimoteGroup::Tilt);
     break;
   case ControlID::CLASSIC_LEFT_STICK_X:
   case ControlID::CLASSIC_LEFT_STICK_Y:

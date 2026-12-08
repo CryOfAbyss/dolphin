@@ -68,12 +68,19 @@ enum ControlID
   CLASSIC_RIGHT_STICK_X = 54,
   CLASSIC_RIGHT_STICK_Y = 55,
 
+  // CryOfAbyssTEAM: the touch overlay's tilt-steering stick (sideways
+  // Wii Remote layout) writes the Wiimote Tilt group through these, so
+  // tilt-only steering games (e.g. NFS ProStreet Wii) can be steered
+  // with an on-screen stick instead of the phone's sensors.
+  WIIMOTE_TILT_X = 56,
+  WIIMOTE_TILT_Y = 57,
+
   NUMBER_OF_CONTROLS,
 
   FIRST_GC_CONTROL = GCPAD_A_BUTTON,
   LAST_GC_CONTROL = GCPAD_C_STICK_Y,
   FIRST_WII_CONTROL = WIIMOTE_A_BUTTON,
-  LAST_WII_CONTROL = CLASSIC_RIGHT_STICK_Y,
+  LAST_WII_CONTROL = WIIMOTE_TILT_Y,
 
 };
 void RegisterGameCubeInputOverrider(int controller_index);

@@ -39,6 +39,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/extension_classic" />
+
+        <Button
+            android:id="@+id/editor_family_sideways"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_family_sideways" />
     </LinearLayout>
 
     <LinearLayout

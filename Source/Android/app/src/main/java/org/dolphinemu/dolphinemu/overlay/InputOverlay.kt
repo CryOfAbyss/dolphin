@@ -1401,6 +1401,26 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         }
     }
 
+    /**
+     * CryOfAbyssTEAM: builds the tilt-steering stick of the sideways Wii
+     * Remote layout. Tilt-only steering games (NFS ProStreet Wii is the
+     * test case) have no stick scheme in-game: they steer from the Wii
+     * Remote's tilt alone, which on Android defaults to the phone's
+     * sensors — a constant pull in a gaming grip, plus sensor jitter.
+     * This stick writes the Wiimote Tilt group through the input
+     * override (WIIMOTE_TILT_X/Y) instead, so steering is a stick again:
+     * proportional and ramped by EmulateTilt, centred at exactly 0 when
+     * untouched. It is an ordinary member of overlayJoysticks, so the
+     * gameplay write loop, the editor's move/resize handling and the
+     * draw pass all treat it like any other stick; only its reserved id
+     * and its control ids are special.
+     */
+    private fun addTiltStickOverlayControls(orientation: String) {
+        overlayJoysticks.add(
+            initializeTiltStick(orientation)
+        )
+    }
+
     private fun addNunchukOverlayControls(orientation: String) {
         if (BooleanSetting.MAIN_BUTTON_TOGGLE_WII_8.boolean) {
             overlayButtons.add(
@@ -1750,6 +1770,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                     }
 
                     addWiimoteOverlayControls(orientation)
+                    if (controllerType == OVERLAY_WIIMOTE_SIDEWAYS) {
+                        addTiltStickOverlayControls(orientation)
+                    }
                 }
 
                 OVERLAY_WIIMOTE_NUNCHUK -> {
@@ -2079,6 +2102,17 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
                 listOf(OVERLAY_WIIMOTE, OVERLAY_WIIMOTE_SIDEWAYS, OVERLAY_WIIMOTE_NUNCHUK),
                 orientation
             )
+            // The tilt-steering stick has no default-writer entries
+            // either (same as NFS Underground's discrete buttons):
+            // clearing its keys restores the built-in default position
+            // and size.
+            val tiltEditor = preferences.edit()
+            for (suffix in listOf("-X", "-Y", "-S")) {
+                tiltEditor.remove(
+                    layoutPrefix() + getKey(TILT_STICK_ID, OVERLAY_WIIMOTE_SIDEWAYS, orientation, suffix)
+                )
+            }
+            tiltEditor.apply()
         }
         // Registration-preserving: the editor's Reset runs while
         // emulation is live (see refreshControlsForEditor). Resetting
@@ -2392,6 +2426,76 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         )
 
         // Need to set the image's position
+        overlayDrawable.setPosition(drawableX, drawableY)
+        overlayDrawable.setOpacity(IntSetting.MAIN_CONTROL_OPACITY.int * 255 / 100)
+        return overlayDrawable
+    }
+
+    /**
+     * CryOfAbyssTEAM: builds the tilt-steering stick drawable. Identical
+     * construction to [initializeOverlayJoystick] (same ring/knob art,
+     * same scale path, same per-control size multiplier), with two
+     * differences: the control ids are the Tilt group's, and the
+     * position falls back to a built-in default when the user has never
+     * moved the stick — lower-left, mirroring the Nunchuk stick's
+     * default spot, clear of the sideways layout's D-Pad (upper-left)
+     * and buttons (right side). The fallback matters because the stock
+     * initialiser reads (0, 0) for unstored keys, and the default-overlay
+     * writers that seed the other sticks ran once on first install,
+     * before this stick existed; like NFS Underground's discrete
+     * buttons, the built-in default is the value Reset restores by
+     * clearing the stored keys.
+     */
+    private fun initializeTiltStick(orientation: String): InputOverlayDrawableJoystick {
+        var scale = 0.275f
+        scale *= (IntSetting.MAIN_CONTROL_SCALE.int + 50).toFloat()
+        scale /= 100f
+        scale *= controlScaleMultiplier(TILT_STICK_ID, orientation)
+        scale *= editScaleFactor()
+
+        val bitmapOuter =
+            resizeBitmap(
+                context,
+                BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick_range),
+                scale
+            )
+        val bitmapInnerDefault =
+            BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick)
+        val bitmapInnerPressed =
+            BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick_pressed)
+
+        val metrics = resources.displayMetrics
+        val keyX = getXKey(TILT_STICK_ID, controllerType, orientation)
+        val keyY = getYKey(TILT_STICK_ID, controllerType, orientation)
+        val drawableX = if (preferences.contains(keyX)) {
+            toViewX(preferences.getFloat(keyX, 0f)).toInt()
+        } else {
+            (metrics.widthPixels * 0.05f).toInt()
+        }
+        val drawableY = if (preferences.contains(keyY)) {
+            toViewY(preferences.getFloat(keyY, 0f)).toInt()
+        } else {
+            (metrics.heightPixels * 0.68f).toInt()
+        }
+
+        val outerSize = bitmapOuter.width
+        val outerRect = Rect(drawableX, drawableY, drawableX + outerSize, drawableY + outerSize)
+        val innerRect =
+            Rect(0, 0, (outerSize / 1.375f).toInt(), (outerSize / 1.375f).toInt())
+
+        val overlayDrawable = InputOverlayDrawableJoystick(
+            resources,
+            bitmapOuter,
+            bitmapInnerDefault,
+            bitmapInnerPressed,
+            outerRect,
+            innerRect,
+            TILT_STICK_ID,
+            ControlId.WIIMOTE_TILT_X,
+            ControlId.WIIMOTE_TILT_Y,
+            controllerIndex
+        )
+
         overlayDrawable.setPosition(drawableX, drawableY)
         overlayDrawable.setOpacity(IntSetting.MAIN_CONTROL_OPACITY.int * 255 / 100)
         return overlayDrawable
@@ -3344,6 +3448,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         private const val STEER_RIGHT_ID = -4
         private const val CHANGE_CAMERA_ID = -5
         private const val LOOK_BACK_ID = -6
+
+        // Reserved id of the sideways Wii Remote layout's tilt-steering
+        // stick (never a real ButtonType, same reasoning as above). It is
+        // a full joystick drawable in overlayJoysticks; only its control
+        // ids differ (WIIMOTE_TILT_X/Y instead of a stick's).
+        private const val TILT_STICK_ID = -7
 
         private val UNDERGROUND_BUTTON_IDS =
             listOf(STEER_LEFT_ID, STEER_RIGHT_ID, CHANGE_CAMERA_ID, LOOK_BACK_ID)

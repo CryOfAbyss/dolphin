@@ -78,5 +78,10 @@ object InputOverrider {
         const val CLASSIC_LEFT_STICK_Y = 53
         const val CLASSIC_RIGHT_STICK_X = 54
         const val CLASSIC_RIGHT_STICK_Y = 55
+
+        // CryOfAbyssTEAM: tilt-steering stick of the sideways Wii Remote
+        // layout; mirrors the native ControlID values.
+        const val WIIMOTE_TILT_X = 56
+        const val WIIMOTE_TILT_Y = 57
     }
 }
