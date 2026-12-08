@@ -3,7 +3,10 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Animatable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -24,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
+import coil.request.ImageRequest
 import com.google.android.material.color.MaterialColors
 import org.dolphinemu.dolphinemu.BuildConfig
 import org.dolphinemu.dolphinemu.R
@@ -220,6 +224,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         super.onResume()
 
         binding.waveView.startWave()
+        applyHomeBackground()
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.post(clockRunnable)
 
@@ -245,6 +250,8 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         clockHandler.removeCallbacks(clockRunnable)
         if (::binding.isInitialized) {
             binding.waveView.stopWave()
+            // The Background picture only animates while HOME is visible.
+            (binding.imageBackground.drawable as? Animatable)?.stop()
         }
         super.onPause()
     }
@@ -469,6 +476,22 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private fun settingsRows(): List<XmbRow> {
         val rows = ArrayList<XmbRow.Entry>()
 
+        // Background first (user-approved order): Default navy waves
+        // recording or the user's own image/GIF behind the XMB home.
+        rows.add(
+            XmbRow.Entry(
+                R.drawable.ic_xmb_background,
+                getString(R.string.xmb_background),
+                getString(
+                    if (XmbBackground.mode(this) == XmbBackground.MODE_CUSTOM) {
+                        R.string.xmb_background_custom
+                    } else {
+                        R.string.xmb_background_default
+                    }
+                )
+            ) {
+                startActivity(Intent(this, BackgroundActivity::class.java))
+            })
         rows.add(XmbRow.Entry(R.drawable.ic_xmb_graphics, getString(R.string.home_graphics)) {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
                 launchSettingsActivity(MenuTag.GRAPHICS)
@@ -528,6 +551,50 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             })
 
         return rows
+    }
+
+    /**
+     * CryOfAbyssTEAM: (re)load the Background setting's picture over
+     * the drawn waves. Runs on every onResume, so a choice made in
+     * BackgroundActivity applies as soon as the user returns, and the
+     * animation only ever plays while HOME is visible (onPause stops
+     * the drawable). Any load failure hides the ImageView again,
+     * leaving the XmbWaveView as the fallback backdrop.
+     */
+    private fun applyHomeBackground() {
+        val imageView = binding.imageBackground
+        val customUri =
+            if (XmbBackground.mode(this) == XmbBackground.MODE_CUSTOM) {
+                XmbBackground.customUri(this)
+            } else {
+                null
+            }
+        val data: Any = customUri
+            ?: Uri.parse("android.resource://$packageName/${R.raw.xmb_waves_navy}")
+        imageView.scaleType =
+            if (customUri == null) {
+                ImageView.ScaleType.CENTER_CROP
+            } else {
+                when (XmbBackground.displayMode(this)) {
+                    XmbBackground.DISPLAY_FIT -> ImageView.ScaleType.FIT_CENTER
+                    XmbBackground.DISPLAY_STRETCH -> ImageView.ScaleType.FIT_XY
+                    else -> ImageView.ScaleType.CENTER_CROP
+                }
+            }
+        imageView.visibility = View.VISIBLE
+        val request = ImageRequest.Builder(this)
+            .data(data)
+            .target(imageView)
+            .listener(
+                onSuccess = { _, result ->
+                    (result.drawable as? Animatable)?.start()
+                },
+                onError = { _, _ ->
+                    imageView.visibility = View.GONE
+                }
+            )
+            .build()
+        XmbBackground.imageLoader(this).enqueue(request)
     }
 
     private fun wiiSystemMenuTitle(): String {

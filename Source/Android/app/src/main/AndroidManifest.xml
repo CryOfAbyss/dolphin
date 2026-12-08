@@ -82,6 +82,13 @@
         </activity>
 
         <activity
+            android:name=".ui.main.BackgroundActivity"
+            android:screenOrientation="landscape"
+            android:exported="false"
+            android:theme="@style/Theme.Dolphin.Main"
+            android:label="@string/xmb_background"/>
+
+        <activity
             android:name=".features.settings.ui.SettingsActivity"
             android:screenOrientation="landscape"
             android:exported="false"
