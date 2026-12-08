@@ -65,12 +65,15 @@ PRIVATE
     ${CMAKE_SOURCE_DIR}/Externals/VulkanMemoryAllocator/include
 )
 
-file(MAKE_DIRECTORY ${CMAKE_SOURCE_DIR}/Source/Android/app/src/main/assets/)
-file(REMOVE_RECURSE ${CMAKE_SOURCE_DIR}/Source/Android/app/src/main/assets/Sys/)
-file(COPY ${CMAKE_SOURCE_DIR}/Data/Sys DESTINATION ${CMAKE_SOURCE_DIR}/Source/Android/app/src/main/assets/)
-
-# Delete folders that aren't used by the Android version of Dolphin
-file(REMOVE_RECURSE ${CMAKE_SOURCE_DIR}/Source/Android/app/src/main/assets/Sys/Themes/)
+# CryOfAbyssTEAM: upstream staged Data/Sys into src/main/assets/Sys with a
+# configure-time file(COPY ...) here. That raced this fork's stageSysAssets
+# Gradle task (app/build.gradle.kts), which stages the same tree into
+# build/generated/sysAssets as a registered assets source dir: whenever the
+# CMake configure ran before mergeAssets, the merged assets contained every
+# Sys file twice and AGP failed the build with "Duplicate resources"
+# (CI run #18). The Gradle staging is now the single Sys staging path (it is
+# wired into preBuild, so it always runs before assets are merged); do not
+# re-add a second copy here.
 
 set(CPACK_PACKAGE_EXECUTABLES ${CPACK_PACKAGE_EXECUTABLES} main)
 
