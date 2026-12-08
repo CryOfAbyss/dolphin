@@ -24,7 +24,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
@@ -125,6 +127,8 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        enableFullscreenImmersive()
 
         setInsets()
 
@@ -272,6 +276,31 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             (binding.imageBackground.drawable as? Animatable)?.stop()
         }
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableFullscreenImmersive()
+        }
+    }
+
+    // CryOfAbyssTEAM: the XMB home is a true fullscreen screen — the
+    // phone's status and navigation bars stay hidden and only appear
+    // transiently on an edge swipe, then hide again (same mechanism
+    // EmulationActivity already uses in-game). Re-applied from
+    // onWindowFocusChanged so it re-engages after dialogs (e.g. the
+    // About sheet) and system pickers take and return focus. With the
+    // bars hidden, setInsets() sees zero system-bar insets and the
+    // content draws full-bleed; the header and EXIT button carry their
+    // own spacing, and transient bars simply overlay them.
+    private fun enableFullscreenImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
     }
 
     override fun onStop() {

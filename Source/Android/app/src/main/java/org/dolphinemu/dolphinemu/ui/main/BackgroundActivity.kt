@@ -9,6 +9,10 @@ import android.provider.OpenableColumns
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.databinding.ActivityBackgroundBinding
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
@@ -51,6 +55,9 @@ class BackgroundActivity : AppCompatActivity() {
         binding = ActivityBackgroundBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        enableFullscreenImmersive()
+        setInsets()
+
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         binding.rowDefault.setOnClickListener {
@@ -89,6 +96,40 @@ class BackgroundActivity : AppCompatActivity() {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
         refreshUi()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableFullscreenImmersive()
+        }
+    }
+
+    // CryOfAbyssTEAM: same transient immersive mode as the XMB home —
+    // system bars hidden, revealed briefly by an edge swipe (e.g.
+    // while the document picker is away, focus returning re-hides
+    // them via onWindowFocusChanged).
+    private fun enableFullscreenImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    // With the bars hidden the window draws full-bleed; keep the
+    // content clear of the display cutout (the only inset that
+    // remains once the system bars report zero).
+    private fun setInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
+        }
     }
 
     private fun refreshUi() {

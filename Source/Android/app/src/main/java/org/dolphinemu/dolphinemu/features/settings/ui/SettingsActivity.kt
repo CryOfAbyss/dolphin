@@ -19,6 +19,7 @@ import androidx.appcompat.widget.SearchView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.appbar.CollapsingToolbarLayout
@@ -79,6 +80,8 @@ class SettingsActivity : AppCompatActivity(), SettingsActivityView, ThemeProvide
 
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding!!.root)
+
+        enableFullscreenImmersive()
 
         val launcher = intent
         var gameID = launcher.getStringExtra(ARG_GAME_ID)
@@ -192,6 +195,26 @@ class SettingsActivity : AppCompatActivity(), SettingsActivityView, ThemeProvide
     override fun onResume() {
         setCorrectTheme(this)
         super.onResume()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableFullscreenImmersive()
+        }
+    }
+
+    // CryOfAbyssTEAM: same transient immersive mode as the XMB home —
+    // system bars hidden, revealed briefly by an edge swipe. The
+    // existing setInsets() app-bar padding simply sees zero system-bar
+    // insets while they are hidden, so the toolbar draws full-bleed.
+    private fun enableFullscreenImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
     }
 
     override fun setTheme(themeId: Int) {
