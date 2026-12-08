@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
 import coil.request.ImageRequest
 import com.google.android.material.color.MaterialColors
@@ -152,6 +153,23 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         binding.listXmb.layoutManager = LinearLayoutManager(this)
         binding.listXmb.adapter = xmbAdapter
+        // CryOfAbyssTEAM: selection changes reach this list as
+        // notifyItemChanged() from XmbListAdapter's scroll listener --
+        // on every scroll event. With the stock item animator those
+        // run as CHANGE animations: RecyclerView keeps the pre-change
+        // holder as a fading ghost at its stale pre-layout position
+        // while the list scrolls on underneath it, so during a fling
+        // (selection changing many times a second) ghost rows pile up
+        // and draw on top of the real rows (device report 2026-12-09:
+        // Tentang entries overlapping, one legal line drawn at two Y
+        // positions at once; sometimes visible even at normal scroll
+        // speed). The adapter's bind() applies the whole selection
+        // look (glow, alpha, colours) synchronously, so the change
+        // animation buys nothing here; switching it off turns
+        // notifyItemChanged into a plain rebind and the list scrolls
+        // clean at any speed.
+        (binding.listXmb.itemAnimator as? SimpleItemAnimator)
+            ?.supportsChangeAnimations = false
 
         // Horizontal flings over the list switch category, XMB-style.
         val gestureDetector = GestureDetector(

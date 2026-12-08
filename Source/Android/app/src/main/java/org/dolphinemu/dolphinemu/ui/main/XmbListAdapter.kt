@@ -127,6 +127,20 @@ class XmbListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        // A recycled holder starts from a clean transform: bind()
+        // already rewrites alpha, background, text colours, shadows
+        // and line visibilities, and this reset covers the transform
+        // properties bind() does not touch, so no state left over
+        // from the holder's previous row (or from an interrupted
+        // animator) can leak into this one and leave the row drawn
+        // offset, scaled or overlapping its neighbours.
+        holder.itemView.apply {
+            translationX = 0f
+            translationY = 0f
+            scaleX = 1f
+            scaleY = 1f
+            rotation = 0f
+        }
         val selected = position == selectedPosition
         when (val row = rows[position]) {
             is XmbRow.Game -> (holder as GameRowHolder).bind(row.gameFile, selected)
