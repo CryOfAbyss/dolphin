@@ -3,6 +3,7 @@
 
 #include "InputCommon/ControllerEmu/ControlGroup/Tilt.h"
 
+#include <optional>
 #include <string>
 
 #include "Common/Common.h"
@@ -54,6 +55,33 @@ Tilt::ReshapeData Tilt::GetReshapableState(bool adjusted) const
 Tilt::StateData Tilt::GetState() const
 {
   return GetReshapableState(true);
+}
+
+// CryOfAbyssTEAM: override-aware overload, mirroring
+// AnalogStick::GetState(override_func). Stock Tilt never consulted the
+// input override function, so the Android touch overlay's tilt-steering
+// stick (WIIMOTE_TILT_X/Y) wrote into the overrider but nothing ever
+// read it back — tilt-only steering games (NFS ProStreet Wii) could not
+// be steered from the overlay at all.
+Tilt::StateData Tilt::GetState(const InputOverrideFunction& override_func) const
+{
+  StateData state = GetState();
+  if (!override_func)
+    return state;
+
+  if (const std::optional<ControlState> x_override =
+          override_func(name, X_INPUT_OVERRIDE, state.x))
+  {
+    state.x = *x_override;
+  }
+
+  if (const std::optional<ControlState> y_override =
+          override_func(name, Y_INPUT_OVERRIDE, state.y))
+  {
+    state.y = *y_override;
+  }
+
+  return state;
 }
 
 ControlState Tilt::GetGateRadiusAtAngle(double ang) const

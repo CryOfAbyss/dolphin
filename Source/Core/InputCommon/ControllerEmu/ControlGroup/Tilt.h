@@ -26,6 +26,7 @@ public:
   ControlState GetDefaultInputRadiusAtAngle(double angle) const final;
 
   StateData GetState() const;
+  StateData GetState(const InputOverrideFunction& override_func) const;
 
   // Return peak rotational velocity (for a complete turn) in radians/sec
   ControlState GetMaxRotationalVelocity() const;
