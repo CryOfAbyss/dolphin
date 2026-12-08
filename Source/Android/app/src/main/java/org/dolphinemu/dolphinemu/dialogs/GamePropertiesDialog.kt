@@ -4,6 +4,8 @@ package org.dolphinemu.dolphinemu.dialogs
 
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.widget.Toast
 import androidx.fragment.app.DialogFragment
@@ -11,6 +13,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.dolphinemu.dolphinemu.DolphinApplication
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.ConvertActivity
+import org.dolphinemu.dolphinemu.databinding.DialogGamePropertiesBinding
+import org.dolphinemu.dolphinemu.databinding.ListItemGamePropertyBinding
 import org.dolphinemu.dolphinemu.features.cheats.ui.CheatsActivity
 import org.dolphinemu.dolphinemu.features.riivolution.ui.RiivolutionBootActivity
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
@@ -20,8 +24,8 @@ import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
 import org.dolphinemu.dolphinemu.model.GameFile
 import org.dolphinemu.dolphinemu.ui.main.MainPresenter
 import org.dolphinemu.dolphinemu.ui.platform.Platform
-import org.dolphinemu.dolphinemu.utils.AlertDialogItemsBuilder
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 import org.dolphinemu.dolphinemu.utils.Log
 import java.io.File
 
@@ -39,19 +43,30 @@ class GamePropertiesDialog : DialogFragment() {
             platform == Platform.GAMECUBE.toInt() || platform == Platform.TRIFORCE.toInt() || platform == Platform.WII.toInt()
         val isWii = platform == Platform.WII.toInt() || platform == Platform.WIIWARE.toInt()
 
-        val itemsBuilder = AlertDialogItemsBuilder(requireContext())
+        // CryOfAbyssTEAM: the entries are collected exactly as before
+        // (same order, same conditions, same actions), but they are no
+        // longer handed to the stock Material items list — that list
+        // rendered as bare text rows stretched across a near-black
+        // dynamic-color panel (user screenshot, run 30). They are now
+        // inflated as PPSSPP-style key buttons (KeyButtonEffect) inside
+        // a self-painted navy panel (dialog_game_properties.xml).
+        val items = ArrayList<Pair<String, () -> Unit>>()
 
-        itemsBuilder.add(R.string.properties_details) { _, _ ->
+        fun addItem(stringId: Int, action: () -> Unit) {
+            items.add(requireContext().getString(stringId) to action)
+        }
+
+        addItem(R.string.properties_details) {
             GameDetailsDialog.newInstance(path)
                 .show(requireActivity().supportFragmentManager, "game_details")
         }
 
         if (isDisc) {
-            itemsBuilder.add(R.string.properties_start_with_riivolution) { _, _ ->
+            addItem(R.string.properties_start_with_riivolution) {
                 RiivolutionBootActivity.launch(requireContext(), path, gameId, revision, discNumber)
             }
 
-            itemsBuilder.add(R.string.properties_set_default_iso) { _, _ ->
+            addItem(R.string.properties_set_default_iso) {
                 Settings().use { settings ->
                     settings.loadSettings()
                     StringSetting.MAIN_DEFAULT_ISO.setString(settings, path)
@@ -61,36 +76,56 @@ class GamePropertiesDialog : DialogFragment() {
         }
 
         if (shouldAllowConversion) {
-            itemsBuilder.add(R.string.properties_convert) { _, _ ->
+            addItem(R.string.properties_convert) {
                 ConvertActivity.launch(requireContext(), path)
             }
         }
 
         if (isDisc && isWii) {
-            itemsBuilder.add(R.string.properties_system_update) { _, _ ->
+            addItem(R.string.properties_system_update) {
                 MainPresenter.launchDiscUpdate(path, requireActivity())
             }
         }
 
-        itemsBuilder.add(R.string.properties_edit_game_settings) { _, _ ->
+        addItem(R.string.properties_edit_game_settings) {
             SettingsActivity.launch(requireContext(), MenuTag.SETTINGS, gameId, revision, isWii)
         }
 
-        itemsBuilder.add(R.string.properties_edit_cheats) { _, _ ->
+        addItem(R.string.properties_edit_cheats) {
             CheatsActivity.launch(requireContext(), gameId, gameTdbId, revision, isWii)
         }
 
-        itemsBuilder.add(R.string.properties_clear_game_settings) { _, _ ->
+        addItem(R.string.properties_clear_game_settings) {
             clearGameSettingsWithConfirmation(gameId)
         }
 
-        val builder = MaterialAlertDialogBuilder(requireContext()).setTitle(
-            requireContext().getString(
-                R.string.preferences_game_properties_with_game_id, gameId
-            )
+        val binding = DialogGamePropertiesBinding.inflate(layoutInflater)
+        binding.textPropertiesTitle.text = requireContext().getString(
+            R.string.preferences_game_properties_with_game_id, gameId
         )
-        itemsBuilder.applyToBuilder(builder)
-        return builder.create()
+        for ((label, action) in items) {
+            val button = ListItemGamePropertyBinding.inflate(
+                layoutInflater, binding.itemsContainer, true
+            ).root
+            button.text = label
+            KeyButtonEffect.applyToButton(button)
+            button.setOnClickListener {
+                action()
+                dismiss()
+            }
+        }
+
+        return MaterialAlertDialogBuilder(requireContext()).setView(binding.root).create()
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        // CryOfAbyssTEAM: same pattern as the About sheet — the stock
+        // Material container behind the content is made transparent;
+        // the content paints the flat navy surface itself
+        // (bg_dialog_surface), edge to edge including the corners.
+        dialog?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     }
 
     private fun clearGameSettingsWithConfirmation(gameId: String) {

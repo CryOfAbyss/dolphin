@@ -12,6 +12,7 @@ import org.dolphinemu.dolphinemu.features.cheats.ui.CheatsActivity.Companion.set
 import org.dolphinemu.dolphinemu.features.settings.model.AbstractBooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 
 abstract class SettingDisabledWarningFragment(
     private val setting: AbstractBooleanSetting,
@@ -33,6 +34,10 @@ abstract class SettingDisabledWarningFragment(
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding.textWarning.setText(text)
         binding.buttonSettings.setOnClickListener(this)
+        // CryOfAbyssTEAM: the "Settings" pill keeps its accent face but
+        // gains the PPSSPP key base + sink press behaviour. The warning
+        // text next to it is not a button and is left alone.
+        KeyButtonEffect.applyToAccentButton(binding.buttonSettings)
         val activity = requireActivity() as CheatsActivity
         setOnFocusChangeListenerRecursively(view) { _: View?, hasFocus: Boolean ->
             activity.onListViewFocusChange(hasFocus)

@@ -5,6 +5,8 @@ package org.dolphinemu.dolphinemu.utils
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.RoundRectShape
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -29,9 +31,16 @@ import kotlin.math.roundToInt
  * clicks, long-presses and scrolling containers (which deliver
  * [MotionEvent.ACTION_CANCEL] to the child) behave exactly as before.
  *
- * Used only by real menu buttons: the in-game pause menu entries and the
- * top-level settings navigation lists. Inner settings rows, the XMB home
- * lists and the touch-overlay buttons do not use this.
+ * Used only by real menu buttons: the in-game pause menu entries, the
+ * top-level settings navigation lists, the Game Properties dialog
+ * entries and the cheats list headers/actions. Inner settings rows, the
+ * XMB home lists and the touch-overlay buttons do not use this.
+ *
+ * [applyToAccentButton] is the variant for buttons that already have a
+ * face of their own which must be kept (the accent "Settings" pills on
+ * the cheats warning banners): the button's existing background becomes
+ * the face of the key, layered over the same dark base plate, and the
+ * sink animation is identical.
  */
 object KeyButtonEffect {
     private const val FACE_LAYER_INDEX = 1
@@ -50,16 +59,22 @@ object KeyButtonEffect {
         controller(button).styleButton()
     }
 
-    private fun controller(view: View): Controller =
-        controllers.getOrPut(view) { Controller(view) }
+    /**
+     * Gives a button that already has its own filled face (an accent
+     * pill) the same base plate and sink press behaviour, keeping its
+     * existing background as the face.
+     */
+    fun applyToAccentButton(button: Button) {
+        controller(button, accent = true).styleAccentButton()
+    }
 
-    private class Controller(private val view: View) {
+    private fun controller(view: View, accent: Boolean = false): Controller =
+        controllers.getOrPut(view) { Controller(view, accent) }
+
+    private class Controller(private val view: View, private val accent: Boolean = false) {
         private val sinkPx =
             (SINK_DP * view.resources.displayMetrics.density).roundToInt()
-        private val keyBackground: LayerDrawable =
-            ContextCompat.getDrawable(
-                view.context, R.drawable.bg_key_button
-            ) as LayerDrawable
+        private var keyBackground: LayerDrawable? = null
 
         private var basePadLeft = 0
         private var basePadTop = 0
@@ -108,9 +123,55 @@ object KeyButtonEffect {
             restyle()
         }
 
+        /**
+         * Styles an accent pill: no margin/padding changes (its layout
+         * owns those) — just the base + face layering and the sink.
+         */
+        fun styleAccentButton() {
+            restyle()
+        }
+
+        private fun obtainBackground(): LayerDrawable {
+            keyBackground?.let { return it }
+            val built = if (accent) {
+                buildAccentBackground() ?: loadKeyBackground()
+            } else {
+                loadKeyBackground()
+            }
+            keyBackground = built
+            return built
+        }
+
+        private fun loadKeyBackground(): LayerDrawable =
+            ContextCompat.getDrawable(
+                view.context, R.drawable.bg_key_button
+            ) as LayerDrawable
+
+        /**
+         * Wraps the view's current background as the face of a key: a
+         * pill-shaped base plate in the key base colour underneath,
+         * with the face inset from the bottom by the plate height —
+         * the same geometry as bg_key_button. Returns null if the view
+         * has no background to keep, so the caller can fall back to
+         * the standard key background.
+         */
+        private fun buildAccentBackground(): LayerDrawable? {
+            val face = view.background ?: return null
+            val radius = PILL_RADIUS_DP * view.resources.displayMetrics.density
+            val radii = floatArrayOf(
+                radius, radius, radius, radius, radius, radius, radius, radius
+            )
+            val base = ShapeDrawable(RoundRectShape(radii, null, null))
+            base.paint.color = ContextCompat.getColor(view.context, R.color.dolphin_key_base)
+            val layered = LayerDrawable(arrayOf(base, face))
+            layered.setLayerInset(FACE_LAYER_INDEX, 0, 0, 0, sinkPx)
+            return layered
+        }
+
         private fun restyle() {
-            if (view.background !== keyBackground) {
-                view.background = keyBackground
+            val background = obtainBackground()
+            if (view.background !== background) {
+                view.background = background
             }
             if (!paddingCaptured) {
                 basePadLeft = view.paddingLeft
@@ -162,10 +223,11 @@ object KeyButtonEffect {
 
         private fun applyFraction() {
             val shift = (sinkPx * fraction).roundToInt()
-            keyBackground.setLayerInset(
+            val background = obtainBackground()
+            background.setLayerInset(
                 FACE_LAYER_INDEX, 0, shift, 0, sinkPx - shift
             )
-            keyBackground.invalidateSelf()
+            background.invalidateSelf()
             view.setPadding(
                 basePadLeft,
                 basePadTop + shift,
@@ -176,4 +238,7 @@ object KeyButtonEffect {
     }
 
     private const val SINK_DP = 4f
+
+    /** Corner radius for accent-pill base plates; large enough to read as a pill at any button height. */
+    private const val PILL_RADIUS_DP = 100f
 }

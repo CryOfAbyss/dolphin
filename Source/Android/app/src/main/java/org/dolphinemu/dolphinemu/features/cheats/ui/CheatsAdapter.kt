@@ -12,6 +12,7 @@ import org.dolphinemu.dolphinemu.databinding.ListItemHeaderBinding
 import org.dolphinemu.dolphinemu.databinding.ListItemSubmenuBinding
 import org.dolphinemu.dolphinemu.features.cheats.model.CheatsViewModel
 import org.dolphinemu.dolphinemu.features.cheats.ui.CheatsActivity.Companion.setOnFocusChangeListenerRecursively
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 
 class CheatsAdapter(
     private val activity: CheatsActivity,
@@ -50,11 +51,18 @@ class CheatsAdapter(
             CheatItem.TYPE_HEADER -> {
                 val listItemHeaderBinding = ListItemHeaderBinding.inflate(inflater, parent, false)
                 addViewListeners(listItemHeaderBinding.root)
+                // CryOfAbyssTEAM: section entries (Graphics Mods, Patches,
+                // ...) render as PPSSPP-style keys, not bare text — same
+                // treatment as the top-level settings lists.
+                KeyButtonEffect.applyToRow(listItemHeaderBinding.root)
                 HeaderViewHolder(listItemHeaderBinding)
             }
             CheatItem.TYPE_ACTION -> {
                 val listItemSubmenuBinding = ListItemSubmenuBinding.inflate(inflater, parent, false)
                 addViewListeners(listItemSubmenuBinding.root)
+                // CryOfAbyssTEAM: action entries (Add New Patch, Add AR
+                // Code, ...) get the same key treatment as the headers.
+                KeyButtonEffect.applyToRow(listItemSubmenuBinding.root)
                 ActionViewHolder(listItemSubmenuBinding)
             }
             else -> throw UnsupportedOperationException()

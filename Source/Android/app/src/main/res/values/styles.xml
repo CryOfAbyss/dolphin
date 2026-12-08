@@ -23,6 +23,19 @@
     <style name="DolphinMaterialDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorPrimary">@color/dolphin_surface</item>
         <item name="colorSurface">@color/dolphin_surface</item>
+        <!-- CryOfAbyssTEAM: Material 1.12+ paints alert-dialog panels with
+             colorSurfaceContainerHigh, not colorSurface. Theme.Dolphin never
+             defined the container roles, so they were inherited from the
+             DynamicColors parent and resolved to the Material You dynamic
+             palette on Android 12+ — the near-black olive panels in the
+             user's screenshots (Game Properties, run 30). Pin every
+             container role to the Midnight Navy surface so all Material
+             alert dialogs under the default theme render navy. -->
+        <item name="colorSurfaceContainer">@color/dolphin_surface</item>
+        <item name="colorSurfaceContainerLow">@color/dolphin_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/dolphin_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/dolphin_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/dolphin_surface</item>
         <item name="colorSecondary">@color/dolphin_primary</item>
         <item name="buttonBarPositiveButtonStyle">@style/DolphinButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/DolphinButton</item>
@@ -64,6 +77,12 @@
 
     <style name="ThemeOverlay.Dolphin.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- CryOfAbyssTEAM: same Material 1.12+ container-role fix as
+             DolphinMaterialDialog — bottom sheets paint
+             colorSurfaceContainerLow, which otherwise falls back to the
+             Material You dynamic palette. -->
+        <item name="colorSurfaceContainer">@color/dolphin_surface</item>
+        <item name="colorSurfaceContainerLow">@color/dolphin_surface</item>
     </style>
 
     <style name="Widget.Dolphin.ExtendedFloatingActionButton" parent="Widget.Material3.ExtendedFloatingActionButton.Primary">

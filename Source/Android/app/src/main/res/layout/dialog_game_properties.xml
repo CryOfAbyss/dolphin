@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CryOfAbyssTEAM: the Game Properties dialog used to be a stock
+     Material items list — a near-black dynamic-color panel with bare
+     text rows stretched far apart (user screenshot, run 30). It is now
+     a self-painted navy panel (bg_dialog_surface) whose entries are
+     PPSSPP-style key buttons (see list_item_game_property.xml and
+     KeyButtonEffect), matching the in-game pause menu. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_surface"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/spacing_large"
+    android:paddingBottom="@dimen/spacing_large">
+
+    <TextView
+        android:id="@+id/text_properties_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/spacing_large"
+        android:layout_marginEnd="@dimen/spacing_large"
+        android:layout_marginBottom="@dimen/spacing_large"
+        android:paddingStart="@dimen/spacing_large"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+        tools:text="Game Properties: GYWEE9" />
+
+    <LinearLayout
+        android:id="@+id/items_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+</LinearLayout>

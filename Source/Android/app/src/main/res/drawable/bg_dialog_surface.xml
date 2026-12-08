@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CryOfAbyssTEAM: self-painted panel for the Game Properties dialog.
+     The Material container behind the content is made transparent (the
+     About pattern); this paints the flat Midnight Navy surface with the
+     Material dialog corner radius, so the panel is navy regardless of
+     which surface color the theme's container roles resolve to. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="28dp" />
+    <solid android:color="@color/dolphin_surface" />
+</shape>
