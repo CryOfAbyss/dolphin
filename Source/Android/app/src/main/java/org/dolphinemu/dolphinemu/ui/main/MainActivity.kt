@@ -2,6 +2,7 @@
 
 package org.dolphinemu.dolphinemu.ui.main
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,7 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -76,8 +78,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private class CategoryViews(
         val container: LinearLayout,
         val icon: ImageView,
-        val label: TextView,
-        val underline: View
+        val label: TextView
     )
 
     private lateinit var categoryViews: Map<XmbCategory, CategoryViews>
@@ -124,20 +125,16 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         categoryViews = mapOf(
             XmbCategory.GAMECUBE to CategoryViews(
-                binding.catGamecube, binding.iconGamecube,
-                binding.labelGamecube, binding.underlineGamecube
+                binding.catGamecube, binding.iconGamecube, binding.labelGamecube
             ),
             XmbCategory.WII to CategoryViews(
-                binding.catWii, binding.iconWii,
-                binding.labelWii, binding.underlineWii
+                binding.catWii, binding.iconWii, binding.labelWii
             ),
             XmbCategory.SETTINGS to CategoryViews(
-                binding.catSettings, binding.iconSettings,
-                binding.labelSettings, binding.underlineSettings
+                binding.catSettings, binding.iconSettings, binding.labelSettings
             ),
             XmbCategory.ABOUT to CategoryViews(
-                binding.catAbout, binding.iconAbout,
-                binding.labelAbout, binding.underlineAbout
+                binding.catAbout, binding.iconAbout, binding.labelAbout
             )
         )
         for ((category, views) in categoryViews) {
@@ -189,16 +186,20 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         )
         binding.swipeRefresh.setOnRefreshListener(this)
 
-        // Set up the FAB (game categories only; hidden elsewhere).
-        binding.buttonAddDirectory.setOnClickListener {
+        // The old add-directory FAB now lives in the category bar as
+        // the "Tambah" item: same action, but it is NOT a category --
+        // tapping it never changes the selection or the list.
+        binding.catAdd.setOnClickListener {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
                 presenter.launchFileListActivity()
             }
         }
 
+        // Exit: a bare glyph at the old FAB spot, no container.
+        binding.buttonExit.setOnClickListener { finishAffinity() }
+
         currentCategory = restoreCategory()
         applyCategoryBarStyling()
-        updateFabVisibility()
 
         presenter.onCreate()
 
@@ -433,53 +434,133 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         }
     }
 
-    private fun selectCategory(category: XmbCategory) {
+    private fun selectCategory(category: XmbCategory, direction: Int = 0) {
         if (category == currentCategory && ::binding.isInitialized) {
             // Still refresh: Pengaturan rows carry dynamic titles.
             showGames()
             return
         }
+        val travel = when {
+            direction != 0 -> direction
+            category.ordinal > currentCategory.ordinal -> 1
+            else -> -1
+        }
         currentCategory = category
         getSharedPreferences(PREFS_XMB, Context.MODE_PRIVATE).edit()
             .putInt(KEY_LAST_CATEGORY, category.ordinal)
             .apply()
-        applyCategoryBarStyling()
-        updateFabVisibility()
+        applyCategoryBarStyling(animate = true)
         showGames()
         binding.listXmb.scrollToPosition(0)
+        animateListIn(travel)
     }
 
     private fun stepCategory(delta: Int) {
         val categories = XmbCategory.values()
         val next = (currentCategory.ordinal + delta + categories.size) % categories.size
-        selectCategory(categories[next])
+        selectCategory(categories[next], delta)
     }
 
-    private fun applyCategoryBarStyling() {
+    /**
+     * XMB-style list entrance: the new category's rows fade in while
+     * sliding in from the side the user travelled towards (switching
+     * right brings the content in from the right, and vice versa).
+     */
+    private fun animateListIn(travel: Int) {
+        val list = binding.listXmb
+        list.animate().cancel()
+        val offset = resources.displayMetrics.density * 40f * (if (travel >= 0) 1f else -1f)
+        list.translationX = offset
+        list.alpha = 0f
+        list.animate()
+            .translationX(0f)
+            .alpha(1f)
+            .setDuration(CATEGORY_ANIM_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    /**
+     * Styles the category bar. With [animate] the icons glide between
+     * the resting (26dp) and selected (36dp) sizes while fading, the
+     * labels scale between 11sp and ~13sp, and the underline slider
+     * glides to the newly selected item; without it everything snaps,
+     * which is what the first layout in onCreate wants.
+     */
+    private fun applyCategoryBarStyling(animate: Boolean = false) {
         val density = resources.displayMetrics.density
+        val duration = if (animate) CATEGORY_ANIM_MS else 0L
         for ((category, views) in categoryViews) {
             val selected = category == currentCategory
-            val iconSize = ((if (selected) 36 else 26) * density).toInt()
+            val targetSize = ((if (selected) 36 else 26) * density).toInt()
             val iconParams = views.icon.layoutParams
-            iconParams.width = iconSize
-            iconParams.height = iconSize
-            views.icon.layoutParams = iconParams
-            views.icon.alpha = if (selected) 1f else 0.75f
-            views.label.textSize = if (selected) 13f else 11f
+            if (animate && iconParams.width != targetSize) {
+                val startSize = iconParams.width
+                ValueAnimator.ofInt(startSize, targetSize).apply {
+                    this.duration = CATEGORY_ANIM_MS
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { animator ->
+                        val size = animator.animatedValue as Int
+                        val params = views.icon.layoutParams
+                        params.width = size
+                        params.height = size
+                        views.icon.layoutParams = params
+                    }
+                    start()
+                }
+            } else {
+                iconParams.width = targetSize
+                iconParams.height = targetSize
+                views.icon.layoutParams = iconParams
+            }
+            views.icon.animate().cancel()
+            views.icon.animate()
+                .alpha(if (selected) 1f else 0.75f)
+                .setDuration(duration)
+                .start()
+            // The label keeps its 11sp layout size and scales instead,
+            // so the text grows smoothly instead of jumping a step.
+            val targetScale = if (selected) 13f / 11f else 1f
+            views.label.animate().cancel()
+            views.label.animate()
+                .scaleX(targetScale)
+                .scaleY(targetScale)
+                .setDuration(duration)
+                .start()
             views.label.setTextColor(
                 MaterialColors.getColor(
                     views.label,
                     if (selected) R.attr.colorOnSurface else R.attr.colorOnSurfaceVariant
                 )
             )
-            views.underline.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         }
+        moveUnderline(animate)
     }
 
-    private fun updateFabVisibility() {
-        binding.buttonAddDirectory.visibility = when (currentCategory) {
-            XmbCategory.GAMECUBE, XmbCategory.WII -> View.VISIBLE
-            else -> View.GONE
+    /**
+     * Positions the single selection underline under the current
+     * category. Animated, it tracks the selected container's live
+     * centre every frame, so it stays glued under the item even while
+     * the icons are still resizing around it.
+     */
+    private fun moveUnderline(animate: Boolean) {
+        val slider = binding.underlineSlider
+        val views = categoryViews[currentCategory] ?: return
+        if (!animate) {
+            slider.post {
+                slider.translationX =
+                    views.container.left + (views.container.width - slider.width) / 2f
+            }
+            return
+        }
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = CATEGORY_ANIM_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                slider.translationX =
+                    views.container.left + (views.container.width - slider.width) / 2f
+            }
+            start()
         }
     }
 
@@ -713,14 +794,14 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
             binding.contentMain.setPadding(insets.left, insets.top, insets.right, 0)
 
-            val mlpFab = binding.buttonAddDirectory.layoutParams as MarginLayoutParams
-            val fabPadding = resources.getDimensionPixelSize(R.dimen.spacing_large)
+            val mlpExit = binding.buttonExit.layoutParams as MarginLayoutParams
+            val exitPadding = resources.getDimensionPixelSize(R.dimen.spacing_large)
 
-            mlpFab.leftMargin = insets.left + fabPadding
-            mlpFab.bottomMargin = insets.bottom + fabPadding
-            mlpFab.rightMargin = insets.right + fabPadding
+            mlpExit.leftMargin = insets.left + exitPadding
+            mlpExit.bottomMargin = insets.bottom + exitPadding
+            mlpExit.rightMargin = insets.right + exitPadding
 
-            binding.buttonAddDirectory.layoutParams = mlpFab
+            binding.buttonExit.layoutParams = mlpExit
 
             val listBottom = insets.bottom +
                 resources.getDimensionPixelSize(R.dimen.spacing_list) +
@@ -740,5 +821,6 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     private companion object {
         const val PREFS_XMB = "xmb_home"
         const val KEY_LAST_CATEGORY = "last_category"
+        const val CATEGORY_ANIM_MS = 230L
     }
 }

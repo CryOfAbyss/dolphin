@@ -525,6 +525,8 @@
     <string name="home_rebuild_credit">Rebuild By CryOfAbyssTEAM</string>
     <string name="xmb_category_settings">Pengaturan</string>
     <string name="xmb_category_about">Tentang</string>
+    <string name="xmb_add">Tambah</string>
+    <string name="xmb_exit">Keluar</string>
     <string name="xmb_folder_game">Folder Game</string>
     <string name="xmb_no_games">Belum ada game di kategori ini</string>
     <string name="xmb_version_label">Version</string>
