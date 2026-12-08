@@ -42,6 +42,12 @@
         <item name="colorPrimaryInverse">@color/dolphin_inversePrimary</item>
         <item name="android:shadowColor">@color/dolphin_shadow</item>
 
+        <!-- CryOfAbyssTEAM: the Midnight Navy palette is dark in both the
+             values and values-night color schemes, so keep light (white)
+             status/navigation bar icons even in the day configuration. -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
         <!-- Enable window content transitions -->
         <item name="android:windowContentTransitions">true</item>
         <item name="android:windowAllowEnterTransitionOverlap">true</item>
