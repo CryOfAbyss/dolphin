@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Animatable
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -677,12 +676,16 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     }
 
     /**
-     * CryOfAbyssTEAM: (re)load the Background setting's picture over
-     * the drawn waves. Runs on every onResume, so a choice made in
-     * BackgroundActivity applies as soon as the user returns, and the
+     * CryOfAbyssTEAM: (re)apply the Background setting. Runs on every
+     * onResume, so a choice made in BackgroundActivity applies as
+     * soon as the user returns. Default needs no picture at all: the
+     * PPSSPP-style waves are drawn in code by the XmbWaveView behind
+     * everything, so the ImageView is simply hidden. Kustom loads the
+     * user's own image/GIF into the ImageView over the waves; the
      * animation only ever plays while HOME is visible (onPause stops
-     * the drawable). Any load failure hides the ImageView again,
-     * leaving the XmbWaveView as the fallback backdrop.
+     * the drawable), a successful load stops the wave drawing it
+     * covers, and any load failure hides the ImageView again, leaving
+     * the drawn waves as the backdrop.
      */
     private fun applyHomeBackground() {
         val imageView = binding.imageBackground
@@ -692,28 +695,29 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             } else {
                 null
             }
-        val data: Any = customUri
-            ?: Uri.parse("android.resource://$packageName/${R.raw.xmb_waves_navy}")
+        if (customUri == null) {
+            imageView.setImageDrawable(null)
+            imageView.visibility = View.GONE
+            return
+        }
         imageView.scaleType =
-            if (customUri == null) {
-                ImageView.ScaleType.CENTER_CROP
-            } else {
-                when (XmbBackground.displayMode(this)) {
-                    XmbBackground.DISPLAY_FIT -> ImageView.ScaleType.FIT_CENTER
-                    XmbBackground.DISPLAY_STRETCH -> ImageView.ScaleType.FIT_XY
-                    else -> ImageView.ScaleType.CENTER_CROP
-                }
+            when (XmbBackground.displayMode(this)) {
+                XmbBackground.DISPLAY_FIT -> ImageView.ScaleType.FIT_CENTER
+                XmbBackground.DISPLAY_STRETCH -> ImageView.ScaleType.FIT_XY
+                else -> ImageView.ScaleType.CENTER_CROP
             }
         imageView.visibility = View.VISIBLE
         val request = ImageRequest.Builder(this)
-            .data(data)
+            .data(customUri)
             .target(imageView)
             .listener(
                 onSuccess = { _, result ->
                     (result.drawable as? Animatable)?.start()
+                    binding.waveView.stopWave()
                 },
                 onError = { _, _ ->
                     imageView.visibility = View.GONE
+                    binding.waveView.startWave()
                 }
             )
             .build()

@@ -3,6 +3,7 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -10,7 +11,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.DrawableRes
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -34,9 +34,12 @@ import java.util.Locale
  * CryOfAbyssTEAM: rows of the XMB home list. Game rows behave exactly
  * like the old grid's GameAdapter (tap launches, including second-disc
  * paths; long-press opens GamePropertiesDialog; covers load through
- * CoilUtils with a null holder), entry rows run an action, and the
- * currently selected entry row is highlighted with the flat theme
- * surface colour (#16294A) — no glass, no elevation tricks.
+ * CoilUtils with a null holder), entry rows run an action. NO row has
+ * a panel: game and entry rows alike sit transparently on the wave
+ * background, and the selected row -- game or entry -- is marked by
+ * a tight glow on its text only (user decision 2026-12-08: the old
+ * surface panel on selected entries followed the scroll and had to
+ * go).
  *
  * Game rows follow the PS3 XMB (user-approved design 2026-12-08): no
  * panel at all — cover and text sit directly on the HOME wave
@@ -156,18 +159,57 @@ class XmbListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private fun queryFileDateMillis(root: View, path: String): Long {
         return try {
             if (path.startsWith("content://")) {
-                val projection = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                root.context.contentResolver.query(
-                    Uri.parse(path), projection, null, null, null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
-                } ?: 0L
+                querySafDateMillis(root.context, Uri.parse(path))
             } else {
                 File(path).lastModified()
             }
         } catch (e: Exception) {
             0L
         }
+    }
+
+    /**
+     * SAF date lookup. The paths the game cache hands over for a
+     * picked folder are TREE-style content URIs --
+     * content://<authority>/tree/<treeId>/<relative path> -- which
+     * are not document URIs, so querying one directly returns no row
+     * and the date line silently fell into the hide fallback on
+     * device. Rebuild the document URI of the file itself (its
+     * document id is the tree id + "/" + the relative path) and read
+     * its last-modified column from the documents provider; the URI
+     * as given is tried as well, in case it already is a document
+     * URI (single-file picks).
+     */
+    private fun querySafDateMillis(context: Context, uri: Uri): Long {
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        val candidates = ArrayList<Uri>(2)
+        if (DocumentsContract.isTreeUri(uri)) {
+            val segments = uri.pathSegments
+            // ["tree", <treeId>, <relative path segments...>]
+            if (segments.size > 2) {
+                val docId = DocumentsContract.getTreeDocumentId(uri) + "/" +
+                    segments.subList(2, segments.size).joinToString("/")
+                candidates.add(DocumentsContract.buildDocumentUriUsingTree(uri, docId))
+            }
+        }
+        candidates.add(uri)
+        for (candidate in candidates) {
+            try {
+                context.contentResolver.query(
+                    candidate, projection, null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                        val millis = cursor.getLong(0)
+                        if (millis > 0L) {
+                            return millis
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Fall through to the next candidate form.
+            }
+        }
+        return 0L
     }
 
     private fun platformTagText(game: GameFile): String? {
@@ -181,16 +223,6 @@ class XmbListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
         } catch (e: Exception) {
             null
-        }
-    }
-
-    private fun applySelectionBackground(root: View, selected: Boolean) {
-        if (selected) {
-            root.setBackgroundColor(
-                MaterialColors.getColor(root, R.attr.colorSurface)
-            )
-        } else {
-            root.setBackgroundColor(ContextCompat.getColor(root.context, android.R.color.transparent))
         }
     }
 
@@ -306,7 +338,28 @@ class XmbListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 binding.textEntrySubtitle.text = row.subtitle
                 binding.textEntrySubtitle.visibility = View.VISIBLE
             }
-            applySelectionBackground(binding.root, selected)
+            // No panel for entry rows either (user decision
+            // 2026-12-08): transparent over the wave background, and
+            // the selection is marked exactly like game rows -- pure
+            // white letters with a tight glow when selected, dimmed
+            // theme colours otherwise.
+            binding.root.setBackgroundColor(Color.TRANSPARENT)
+            binding.root.alpha = if (selected) 1.0f else 0.6f
+            if (selected) {
+                binding.textEntryTitle.setTextColor(Color.WHITE)
+                binding.textEntryTitle.setShadowLayer(4f, 0f, 0f, Color.WHITE)
+                binding.textEntrySubtitle.setTextColor(Color.WHITE)
+                binding.textEntrySubtitle.setShadowLayer(3f, 0f, 0f, Color.WHITE)
+            } else {
+                binding.textEntryTitle.setTextColor(
+                    MaterialColors.getColor(binding.textEntryTitle, R.attr.colorOnSurface)
+                )
+                binding.textEntryTitle.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+                binding.textEntrySubtitle.setTextColor(
+                    MaterialColors.getColor(binding.textEntrySubtitle, R.attr.colorOnSurfaceVariant)
+                )
+                binding.textEntrySubtitle.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            }
         }
     }
 

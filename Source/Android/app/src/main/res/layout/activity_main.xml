@@ -18,10 +18,11 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- CryOfAbyssTEAM: the Background setting's picture layer
-         (Default recording or the user's own image/GIF), loaded by
-         MainActivity over the drawn waves. Hidden until a load
-         succeeds, so any failure falls back to the XmbWaveView. -->
+    <!-- CryOfAbyssTEAM: the Background setting's picture layer,
+         only used by the Kustom mode (the user's own image/GIF),
+         loaded by MainActivity over the drawn waves. Default is the
+         XmbWaveView itself, so this stays hidden unless a custom
+         picture loads successfully. -->
     <ImageView
         android:id="@+id/image_background"
         android:layout_width="match_parent"

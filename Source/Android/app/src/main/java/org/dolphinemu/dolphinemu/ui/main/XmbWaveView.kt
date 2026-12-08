@@ -5,21 +5,32 @@ package org.dolphinemu.dolphinemu.ui.main
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.sin
 
 /**
- * CryOfAbyssTEAM: the PS3/PSP-style wave lines behind the XMB home.
+ * CryOfAbyssTEAM: the XMB home wave background, drawn entirely in
+ * code the way PPSSPP draws its 'Waves' UI background (the user
+ * chose this over the old recorded-wave WebP on 2026-12-08: the
+ * recording's compression artefacts were unacceptable full-screen,
+ * while drawn waves are crisp at any resolution and never stutter).
  *
- * Three thin sine ribbons in the palette accent colour (#8FB4E3) at
- * low alpha drift slowly sideways over the flat theme background
- * (#0C1B33, painted by the root layout). Pure canvas strokes: no
- * bitmaps, no blur, no glass. The phase only advances while the view
- * is told to run (MainActivity starts it in onResume and stops it in
- * onPause), so it costs nothing outside the home screen.
+ * A soft navy gradient carries several translucent sine ribbons
+ * (#8FB4E3 family) that drift sideways at different speeds; each
+ * ribbon is a filled band between two sine edges plus a brighter
+ * crest stroke along its top edge. The pattern is a continuous
+ * function of time and position -- there is no loop point, no seam,
+ * no fade and no reverse playback. Pure canvas paths: four bands,
+ * a handful of path draws per frame, cheap on a Helio G99.
+ *
+ * The phase only advances while the view is told to run
+ * (MainActivity starts it in onResume and stops it in onPause), so
+ * it costs nothing outside the home screen.
  */
 class XmbWaveView @JvmOverloads constructor(
     context: Context,
@@ -27,29 +38,50 @@ class XmbWaveView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private data class Ribbon(
+    private data class Band(
+        // Vertical centre of the band, as a fraction of the height.
         val yFraction: Float,
-        val amplitude: Float,
+        // Sine amplitude of the top edge, in dp.
+        val amplitudeDp: Float,
+        // One full sine period, as a fraction of the width.
         val wavelengthFraction: Float,
+        // Band thickness in dp at its widest.
+        val thicknessDp: Float,
+        // Drift speed relative to the base band (sign = direction).
         val speed: Float,
-        val strokeWidthDp: Float,
-        val alpha: Int
+        // Phase offset in cycles so the bands' crests never align.
+        val phaseShift: Float,
+        val fillAlpha: Int,
+        val crestAlpha: Int,
+        val crestWidthDp: Float
     )
 
-    private val ribbons = listOf(
-        Ribbon(0.46f, 26f, 1.15f, 0.055f, 14f, 26),
-        Ribbon(0.50f, 30f, 1.15f, 0.055f, 2.2f, 74),
-        Ribbon(0.56f, 22f, 0.85f, -0.038f, 1.4f, 44)
+    private val bands = listOf(
+        Band(0.50f, 30f, 1.25f, 66f, 1.00f, 0.00f, 15, 58, 2.6f),
+        Band(0.58f, 24f, 0.95f, 46f, -0.62f, 0.37f, 21, 84, 2.0f),
+        Band(0.66f, 34f, 1.50f, 88f, 0.45f, 0.63f, 11, 40, 3.2f),
+        Band(0.43f, 17f, 0.70f, 30f, 1.45f, 0.21f, 13, 48, 1.4f)
     )
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
+    private val backgroundPaint = Paint()
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
         color = Color.rgb(0x8F, 0xB4, 0xE3)
+    }
+    private val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.rgb(0xD6, 0xE7, 0xFF)
         strokeCap = Paint.Cap.ROUND
     }
 
-    private val path = Path()
+    private val fillPath = Path()
+    private val crestPath = Path()
 
+    private var backgroundShader: LinearGradient? = null
+    private var shaderHeight = 0
+
+    // Drift phase in cycles; one full cycle of the base band takes
+    // about 26 seconds.
     private var phase = 0f
     private var lastFrameTimeNanos = 0L
     private var running = false
@@ -81,33 +113,82 @@ class XmbWaveView @JvmOverloads constructor(
             return
         }
 
+        drawBackground(canvas, width, height)
+
         val density = resources.displayMetrics.density
-
-        for (ribbon in ribbons) {
-            paint.alpha = ribbon.alpha
-            paint.strokeWidth = ribbon.strokeWidthDp * density
-
-            val baseY = height * ribbon.yFraction
-            val amplitude = ribbon.amplitude * density
-            val wavelength = width * ribbon.wavelengthFraction
-            val offset = phase * ribbon.speed * width
-
-            path.reset()
-            var x = -10f
-            while (x <= width + 10f) {
-                val y = baseY + amplitude *
-                    sin(((x + offset) / wavelength) * (2f * Math.PI.toFloat()))
-                if (x == -10f) {
-                    path.moveTo(x, y)
-                } else {
-                    path.lineTo(x, y)
-                }
-                x += 8f
-            }
-            canvas.drawPath(path, paint)
+        for (band in bands) {
+            drawBand(canvas, band, width, height, density)
         }
 
         scheduleNextFrame()
+    }
+
+    private fun drawBackground(canvas: Canvas, width: Float, height: Float) {
+        if (backgroundShader == null || shaderHeight != height.toInt()) {
+            backgroundShader = LinearGradient(
+                0f, 0f, 0f, height,
+                intArrayOf(
+                    Color.rgb(0x10, 0x26, 0x4A),
+                    Color.rgb(0x0C, 0x1B, 0x33),
+                    Color.rgb(0x08, 0x14, 0x26)
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            shaderHeight = height.toInt()
+            backgroundPaint.shader = backgroundShader
+        }
+        canvas.drawRect(0f, 0f, width, height, backgroundPaint)
+    }
+
+    private fun drawBand(
+        canvas: Canvas,
+        band: Band,
+        width: Float,
+        height: Float,
+        density: Float
+    ) {
+        val baseY = height * band.yFraction
+        val amplitude = band.amplitudeDp * density
+        val wavelength = width * band.wavelengthFraction
+        val maxThickness = band.thicknessDp * density
+        val offset = (phase * band.speed + band.phaseShift) * wavelength
+        val twoPi = (2f * Math.PI).toFloat()
+
+        // Top edge, left to right; this same curve is the crest line.
+        crestPath.reset()
+        var x = -STEP_PX
+        while (x <= width + STEP_PX) {
+            val y = baseY + amplitude * sin(((x + offset) / wavelength) * twoPi)
+            if (x == -STEP_PX) {
+                crestPath.moveTo(x, y)
+            } else {
+                crestPath.lineTo(x, y)
+            }
+            x += STEP_PX
+        }
+
+        // Filled band: the top edge again, then back along a bottom
+        // edge whose distance from the top swells and pinches with a
+        // slower second sine, so the ribbon tapers like the PSP wave.
+        fillPath.reset()
+        fillPath.addPath(crestPath)
+        x = width + STEP_PX
+        while (x >= -STEP_PX) {
+            val topY = baseY + amplitude * sin(((x + offset) / wavelength) * twoPi)
+            val swell = 0.55f + 0.45f *
+                sin(((x + offset * 0.7f) / (wavelength * 1.7f)) * twoPi + 1.3f)
+            fillPath.lineTo(x, topY + maxThickness * swell)
+            x -= STEP_PX
+        }
+        fillPath.close()
+
+        fillPaint.alpha = band.fillAlpha
+        canvas.drawPath(fillPath, fillPaint)
+
+        crestPaint.alpha = band.crestAlpha
+        crestPaint.strokeWidth = band.crestWidthDp * density
+        canvas.drawPath(crestPath, crestPaint)
     }
 
     private fun scheduleNextFrame() {
@@ -118,10 +199,14 @@ class XmbWaveView @JvmOverloads constructor(
         val now = System.nanoTime()
         if (lastFrameTimeNanos != 0L) {
             val elapsedSeconds = (now - lastFrameTimeNanos) / 1_000_000_000f
-            // One full drift cycle takes about 18 seconds.
-            phase += elapsedSeconds / 18f
+            phase += elapsedSeconds / CYCLE_SECONDS
         }
         lastFrameTimeNanos = now
         postInvalidateOnAnimation()
+    }
+
+    private companion object {
+        const val STEP_PX = 6f
+        const val CYCLE_SECONDS = 26f
     }
 }

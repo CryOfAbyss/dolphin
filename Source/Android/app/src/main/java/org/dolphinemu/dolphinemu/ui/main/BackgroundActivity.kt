@@ -16,9 +16,9 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
 /**
  * CryOfAbyssTEAM: the Background settings screen behind the XMB
  * Pengaturan -> Background entry. Pure presentation over
- * [XmbBackground]: choose Default (the bundled navy waves
- * recording) or Kustom (the user's own image/GIF), and how a
- * custom image fills the screen. MainActivity re-reads the choice
+ * [XmbBackground]: choose Default (the code-drawn navy waves)
+ * or Kustom (the user's own image/GIF), and how a custom image
+ * fills the screen. MainActivity re-reads the choice
  * in onResume, so changes apply as soon as the user comes back.
  */
 class BackgroundActivity : AppCompatActivity() {
@@ -35,7 +35,7 @@ class BackgroundActivity : AppCompatActivity() {
                 } catch (ignored: SecurityException) {
                     // Some providers do not grant persistable permissions;
                     // the URI is still stored and MainActivity falls back
-                    // to the Default recording if it becomes unreadable.
+                    // to the Default drawn waves if it becomes unreadable.
                 }
                 XmbBackground.setCustomUri(this, uri)
                 XmbBackground.setMode(this, XmbBackground.MODE_CUSTOM)

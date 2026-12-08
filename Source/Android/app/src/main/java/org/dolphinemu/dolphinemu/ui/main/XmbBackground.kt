@@ -16,12 +16,12 @@ import coil.decode.ImageDecoderDecoder
  * (MainActivity's "xmb_home"), so all HOME persistence stays in
  * one place.
  *
- * Modes: Default (the bundled XMB home-waves recording, recolored
- * Midnight Navy, shipped as an animated WebP in R.raw) or Kustom
- * (the user's own image/GIF, picked with the system document
- * picker and held through a persistable URI permission). The
- * display mode (Penuhi Layar / Pas di Layar / Regangkan) only
- * applies to Kustom; Default is always Penuhi Layar.
+ * Modes: Default (the PPSSPP-style waves drawn in code by
+ * XmbWaveView -- no picture is loaded at all) or Kustom (the user's
+ * own image/GIF, picked with the system document picker and held
+ * through a persistable URI permission, loaded into the ImageView
+ * over the waves). The display mode (Penuhi Layar / Pas di Layar /
+ * Regangkan) only applies to Kustom.
  */
 object XmbBackground {
     const val MODE_DEFAULT = 0
@@ -64,11 +64,12 @@ object XmbBackground {
     private var loader: ImageLoader? = null
 
     /**
-     * ImageLoader with an animated-image decoder. The stock Coil
-     * setup only decodes static images, so the background loader
-     * adds ImageDecoderDecoder (API 28+, handles animated GIF and
-     * animated WebP) or GifDecoder below that. Built once and
-     * shared by MainActivity and BackgroundActivity.
+     * ImageLoader with an animated-image decoder, used for the
+     * Kustom background only. The stock Coil setup only decodes
+     * static images, so this loader adds ImageDecoderDecoder
+     * (API 28+, handles animated GIF and animated WebP) or
+     * GifDecoder below that. Built once and shared by MainActivity
+     * and BackgroundActivity.
      */
     fun imageLoader(context: Context): ImageLoader {
         return loader ?: synchronized(this) {

@@ -5,10 +5,12 @@
      its own; cover and text sit directly on the HOME wave background.
      Cover at box-art aspect (fitCenter), title, and under it the date
      and time the game file arrived on the device (replacing the company
-     line). The only boxed element is the platform tag at the right end
-     (bg_xmb_platform_tag). The selected row is marked by a tight glow
-     on its text only, applied from code; there is no background
-     highlight for game rows. -->
+     line), with the platform tag (bg_xmb_platform_tag, the row's only
+     boxed element) sitting on that same second line, right after the
+     time, NOT pushed to the row's far right edge (user correction
+     2026-12-08: "[GameCube] ke jauhan"). The selected row is marked by
+     a tight glow on its text only, applied from code; there is no
+     background highlight for game rows. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -44,28 +46,36 @@
             android:textSize="15sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/text_game_caption"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/text_game_caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/text_game_platform"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/bg_xmb_platform_tag"
+                android:maxLines="1"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="10sp" />
+
+        </LinearLayout>
 
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/text_game_platform"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:background="@drawable/bg_xmb_platform_tag"
-        android:maxLines="1"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="3dp"
-        android:textColor="?attr/colorOnSurface"
-        android:textSize="10sp" />
 
 </LinearLayout>

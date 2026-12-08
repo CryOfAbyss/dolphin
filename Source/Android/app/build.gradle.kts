@@ -190,10 +190,6 @@ android {
             // APK assets, in the "Sys/..." layout that
             // DirectoryInitialization.extractSysDirectory() expects.
             assets.srcDir("build/generated/sysAssets")
-            // CryOfAbyssTEAM: the XMB Background recording staged by the
-            // stageXmbWavesAsset task below (build/generated/xmbRes/raw)
-            // becomes R.raw.xmb_waves_navy.
-            res.srcDir("build/generated/xmbRes")
         }
     }
 }
@@ -591,25 +587,6 @@ val stageSysAssets by tasks.registering(Copy::class) {
     into(file("build/generated/sysAssets/Sys"))
 }
 
-// CryOfAbyssTEAM: the XMB home Background "Default" visual — the
-// original XMB home-waves recording, recolored Midnight Navy and
-// motion-interpolated to 60 fps. Like the signing keystore and the
-// overlay art packs, the animated WebP ships in the repo as base64
-// text (xmb_waves/xmb_waves_navy.webp.b64) so it can be maintained
-// as text; this task decodes it into the generated res directory
-// registered in sourceSets above, where it becomes
-// R.raw.xmb_waves_navy.
-val stageXmbWavesAsset by tasks.registering {
-    val packFile = file("xmb_waves/xmb_waves_navy.webp.b64")
-    inputs.file(packFile)
-    val outFile = file("build/generated/xmbRes/raw/xmb_waves_navy.webp")
-    outputs.file(outFile)
-    doLast {
-        outFile.parentFile.mkdirs()
-        outFile.writeBytes(Base64.getMimeDecoder().decode(packFile.readText()))
-    }
-}
-
 tasks.named("preBuild") {
-    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets, unpackUgUiAssets, stageSysAssets, stageXmbWavesAsset)
+    dependsOn(unpackGcUiAssets, unpackWiiUiAssets, unpackClassicUiAssets, unpackUgUiAssets, stageSysAssets)
 }

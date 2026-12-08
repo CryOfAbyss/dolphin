@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <!-- CryOfAbyssTEAM: one Pengaturan / Tentang row of the XMB home
-     list (vector icon + title + optional subtitle). The selected row
-     is drawn on the flat theme surface (#16294A) from code. -->
+     list (vector icon + title + optional subtitle). Like the game
+     rows, the row itself stays transparent over the wave background;
+     the selected row is marked from code by a tight glow on its
+     text only (user decision 2026-12-08: no selection panel). -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"

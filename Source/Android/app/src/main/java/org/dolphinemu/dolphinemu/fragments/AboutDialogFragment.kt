@@ -2,6 +2,7 @@
 
 package org.dolphinemu.dolphinemu.fragments
 
+import android.graphics.Color
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
@@ -41,22 +42,33 @@ class AboutDialogFragment : BottomSheetDialogFragment() {
         BottomSheetBehavior.from<View>(view.parent as View).state =
             BottomSheetBehavior.STATE_EXPANDED
 
+        // CryOfAbyssTEAM: the stock bottom-sheet container paints a
+        // near-black background in this theme (user screenshot
+        // 2026-12-08), clashing with the Midnight Navy HOME behind
+        // it. Make the container transparent; the sheet content
+        // paints the flat navy surface itself (bg_about_sheet).
+        (view.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+
         val wark = resources.getString(R.string.wark)
         val branch = String.format(
             resources.getString(R.string.about_branch),
             BuildConfig.BRANCH
         )
+        // CryOfAbyssTEAM: the revision is shown as the SHORT hash in
+        // the tidied About (the full 40 characters wasted a whole
+        // line of the old layout).
+        val shortRevision = BuildConfig.GIT_HASH.take(7)
         val revision = String.format(
             resources.getString(R.string.about_revision),
-            BuildConfig.GIT_HASH
+            shortRevision
         )
         if (activity is AppCompatActivity) {
             // CryOfAbyssTEAM: flat Midnight Navy sheet (user decision
-            // 2026-12-08: no glass anywhere in the app theme). The
-            // sheet keeps the stock Material bottom-sheet background
-            // (theme surface, #16294A, rounded top corners) — the
-            // earlier GlassBackground charcoal-and-grain fill
-            // (#202124) is no longer applied.
+            // 2026-12-08: no glass anywhere in the app theme), tidied
+            // layout: smaller real logo, one compact Versi / Branch /
+            // Revision row with bare values (the labels live in the
+            // layout), description + legal line, CREDITS block, and
+            // the stock links at the bottom.
 
             bindingMobile.dolphinLogo.setOnLongClickListener {
                 Toast.makeText(requireContext(), wark, Toast.LENGTH_SHORT).show()
@@ -68,8 +80,8 @@ class AboutDialogFragment : BottomSheetDialogFragment() {
             bindingMobile.supportText.movementMethod = LinkMovementMethod.getInstance()
 
             bindingMobile.versionText.text = BuildConfig.VERSION_NAME
-            bindingMobile.branchText.text = branch
-            bindingMobile.revisionText.text = revision
+            bindingMobile.branchText.text = BuildConfig.BRANCH
+            bindingMobile.revisionText.text = shortRevision
         } else {
             bindingTv.dolphinLogo.setOnLongClickListener {
                 Toast.makeText(requireContext(), wark, Toast.LENGTH_SHORT).show()

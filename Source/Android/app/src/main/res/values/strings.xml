@@ -962,6 +962,15 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="wark">WARK WARK WARK</string>
     <string name="about_dolphin_image">Dolphin logo</string>
     <string name="about_branch">Branch:\n%s</string>
+    <string name="about_branch_label">Branch</string>
+    <string name="about_revision_label">Revision</string>
+    <string name="about_credits_heading">CREDITS</string>
+    <string name="about_credits_engine_label">Mesin emulator</string>
+    <string name="about_credits_engine_value">Dolphin Team</string>
+    <string name="about_credits_rebuild_label">Rebuild &amp; UI</string>
+    <string name="about_credits_rebuild_value">CryOfAbyssTEAM</string>
+    <string name="about_credits_wave_label">Gelombang latar</string>
+    <string name="about_credits_wave_value">Diadaptasi dari PPSSPP (hrydgard/ppsspp) · GPL v2.0</string>
     <string name="about_revision">Revision:\n%s</string>
     <string name="about_dolphin_description">Dolphin is a free and open-source GameCube and Wii emulator.\n\nThis software should not be used to play games you do not legally own.</string>
     <string name="about_website">

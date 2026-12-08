@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- CryOfAbyssTEAM: the CREDITS block inside the About sheet: a
+     darker navy panel (#0C1B33, the theme background colour) with a
+     thin muted border (#8793A8), so the block reads as its own
+     section on the #16294A sheet. Flat, no glass. -->
+<shape
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+
+    <corners android:radius="8dp" />
+
+    <solid android:color="#0C1B33" />
+
+    <stroke
+        android:width="1dp"
+        android:color="#8793A8" />
+
+</shape>
