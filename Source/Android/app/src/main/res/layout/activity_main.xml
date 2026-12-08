@@ -6,12 +6,16 @@
     android:id="@+id/coordinator_main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="?attr/colorBackground">
 
+    <!-- CryOfAbyssTEAM: flat Midnight Navy surface for the whole header
+         band (toolbar, platform tabs, Graphics/Controls row); the body
+         below stays on the theme background colour. No glass fill. -->
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/appbar_main"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/colorSurface"
         app:liftOnScroll="false"
         app:elevation="0dp">
 

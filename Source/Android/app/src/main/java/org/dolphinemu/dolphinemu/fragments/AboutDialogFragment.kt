@@ -16,7 +16,6 @@ import org.dolphinemu.dolphinemu.BuildConfig
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.databinding.DialogAboutBinding
 import org.dolphinemu.dolphinemu.databinding.DialogAboutTvBinding
-import org.dolphinemu.dolphinemu.utils.GlassBackground
 
 class AboutDialogFragment : BottomSheetDialogFragment() {
     private var _bindingMobile: DialogAboutBinding? = null
@@ -52,12 +51,12 @@ class AboutDialogFragment : BottomSheetDialogFragment() {
             BuildConfig.GIT_HASH
         )
         if (activity is AppCompatActivity) {
-            // CryOfAbyssTEAM: fake-glass sheet background from the
-            // shared GlassBackground helper (the sheet variant keeps
-            // the Material bottom sheet's rounded top corners); only
-            // the background is styled, the sheet's text stays sharp.
-            // The TV sheet keeps its stock background.
-            bindingMobile.aboutSheet.background = GlassBackground.createSheet(requireContext())
+            // CryOfAbyssTEAM: flat Midnight Navy sheet (user decision
+            // 2026-12-08: no glass anywhere in the app theme). The
+            // sheet keeps the stock Material bottom-sheet background
+            // (theme surface, #16294A, rounded top corners) — the
+            // earlier GlassBackground charcoal-and-grain fill
+            // (#202124) is no longer applied.
 
             bindingMobile.dolphinLogo.setOnLongClickListener {
                 Toast.makeText(requireContext(), wark, Toast.LENGTH_SHORT).show()

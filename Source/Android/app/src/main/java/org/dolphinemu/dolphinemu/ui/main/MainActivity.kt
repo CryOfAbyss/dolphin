@@ -3,7 +3,6 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -30,7 +29,6 @@ import org.dolphinemu.dolphinemu.ui.platform.PlatformGamesView
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
-import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
 import org.dolphinemu.dolphinemu.utils.PermissionsHandler
 import org.dolphinemu.dolphinemu.utils.StartupHandler
@@ -74,17 +72,12 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         binding.toolbarMain.setTitle(R.string.app_name)
         setSupportActionBar(binding.toolbarMain)
 
-        // CryOfAbyssTEAM: fake-glass header band (toolbar, tabs and the
-        // Graphics/Controls shortcut row all live inside the app bar)
-        // and a grain-textured background behind the game grid, both
-        // from the shared GlassBackground helper. The toolbar's and
-        // the tab strip's own opaque surface backgrounds are cleared
-        // so the glass shows through; only backgrounds are styled,
-        // text stays sharp.
-        binding.appbarMain.background = GlassBackground.create(this)
-        binding.toolbarMain.setBackgroundColor(Color.TRANSPARENT)
-        binding.tabsPlatforms.setBackgroundColor(Color.TRANSPARENT)
-        binding.root.background = GlassBackground.createBackground(this)
+        // CryOfAbyssTEAM: flat Midnight Navy header band (user
+        // decision 2026-12-08: no glass anywhere in the app theme).
+        // The header band takes the theme surface colour (#16294A)
+        // and the window the theme background colour (#0C1B33),
+        // both straight from the layout — the earlier GlassBackground
+        // charcoal-and-grain fill (#202124) is no longer applied.
 
         // Set up the FAB.
         binding.buttonAddDirectory.setOnClickListener {
