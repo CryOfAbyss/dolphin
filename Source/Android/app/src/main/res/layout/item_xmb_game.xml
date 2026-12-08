@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- CryOfAbyssTEAM: one game row of the XMB home list. The selected
-     row is drawn on the flat theme surface (#16294A) from code.
-     Slim, cover-driven row (user fix 2026-12-08): the previous
-     62dp cover + 8dp vertical padding rendered as a giant panel on
-     device; the row is now 58dp cover + 6dp padding (74dp total
-     footprint), with the cover kept at box-art aspect via fitCenter
-     so art is never squeezed. -->
+<!-- CryOfAbyssTEAM: one game row of the XMB home list, modelled on the
+     PS3 XMB (user-approved design 2026-12-08): the row has NO panel of
+     its own; cover and text sit directly on the HOME wave background.
+     Cover at box-art aspect (fitCenter), title, and under it the date
+     and time the game file arrived on the device (replacing the company
+     line). The only boxed element is the platform tag at the right end
+     (bg_xmb_platform_tag). The selected row is marked by a tight glow
+     on its text only, applied from code; there is no background
+     highlight for game rows. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginVertical="2dp"
+    android:background="@android:color/transparent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingHorizontal="12dp"
@@ -52,5 +55,17 @@
             android:textSize="12sp" />
 
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/text_game_platform"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/bg_xmb_platform_tag"
+        android:maxLines="1"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="3dp"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="10sp" />
 
 </LinearLayout>
