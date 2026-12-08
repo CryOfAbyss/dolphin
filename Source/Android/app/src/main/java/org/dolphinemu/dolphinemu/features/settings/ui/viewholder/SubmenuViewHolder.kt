@@ -7,6 +7,7 @@ import org.dolphinemu.dolphinemu.databinding.ListItemSubmenuBinding
 import org.dolphinemu.dolphinemu.features.settings.model.view.SettingsItem
 import org.dolphinemu.dolphinemu.features.settings.model.view.SubmenuSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsAdapter
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 
 class SubmenuViewHolder(
     private val mBinding: ListItemSubmenuBinding,
@@ -20,6 +21,9 @@ class SubmenuViewHolder(
     override fun bind(item: SettingsItem) {
         setting = item as SubmenuSetting
         mBinding.textSettingName.text = item.name
+        if (adapter.topLevelNavigation) {
+            KeyButtonEffect.applyToRow(itemView)
+        }
     }
 
     override fun onClick(clicked: View) {

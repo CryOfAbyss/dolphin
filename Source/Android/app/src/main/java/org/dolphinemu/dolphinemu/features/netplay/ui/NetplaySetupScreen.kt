@@ -9,6 +9,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -131,32 +140,62 @@ fun NetplaySetupScreen(
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (
-                        localNetworkPermissionState != null &&
-                        !localNetworkPermissionState.status.isGranted &&
-                        !localNetworkPermissionState.status.shouldShowRationale
-                    ) {
-                        localNetworkPermissionState.launchPermissionRequest()
-                    } else {
-                        when (connectionRole) {
-                            ConnectionRole.Host -> onHostClicked()
-                            ConnectionRole.Connect -> onConnectClicked()
+            // CryOfAbyssTEAM: PPSSPP Classic-style key treatment for the one
+            // real action button on this form. The filled button rests on a
+            // darker base plate and sinks onto it while pressed, then rises
+            // back. The form fields, dropdown and tabs are untouched.
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val sinkOffset by animateDpAsState(
+                targetValue = if (isPressed) 4.dp else 0.dp,
+                animationSpec = tween(durationMillis = if (isPressed) 50 else 100),
+                label = "netplayActionSink"
+            )
+            Box {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(y = 4.dp)
+                        .background(
+                            colorResource(R.color.dolphin_key_base),
+                            MaterialTheme.shapes.large
+                        )
+                )
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (
+                            localNetworkPermissionState != null &&
+                            !localNetworkPermissionState.status.isGranted &&
+                            !localNetworkPermissionState.status.shouldShowRationale
+                        ) {
+                            localNetworkPermissionState.launchPermissionRequest()
+                        } else {
+                            when (connectionRole) {
+                                ConnectionRole.Host -> onHostClicked()
+                                ConnectionRole.Connect -> onConnectClicked()
+                            }
                         }
-                    }
-                },
-            ) {
-                if (connecting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    },
+                    modifier = Modifier.offset(y = sinkOffset),
+                    interactionSource = interactionSource,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                        focusedElevation = 0.dp,
+                        hoveredElevation = 0.dp
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(connectionRole.loadingLabelId))
-                } else {
-                    Text(stringResource(connectionRole.labelId))
+                ) {
+                    if (connecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(connectionRole.loadingLabelId))
+                    } else {
+                        Text(stringResource(connectionRole.labelId))
+                    }
                 }
             }
         }

@@ -82,6 +82,13 @@ class SettingsAdapter(
     private val fragmentView: SettingsFragmentView, private val context: Context
 ) : RecyclerView.Adapter<SettingViewHolder>(), DialogInterface.OnClickListener,
     Slider.OnChangeListener {
+
+    /**
+     * CryOfAbyssTEAM: true only for the top-level navigation lists (settings
+     * root, home root and the Controls landing page). Their entries render
+     * as PPSSPP-style key buttons; inner settings pages keep the stock rows.
+     */
+    var topLevelNavigation: Boolean = false
     private var settingsList: ArrayList<SettingsItem>? = null
     private var clickedItem: SettingsItem? = null
     private var clickedPosition: Int = -1

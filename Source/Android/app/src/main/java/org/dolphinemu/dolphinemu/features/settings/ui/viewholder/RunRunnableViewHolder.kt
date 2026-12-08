@@ -12,6 +12,7 @@ import org.dolphinemu.dolphinemu.databinding.ListItemSettingBinding
 import org.dolphinemu.dolphinemu.features.settings.model.view.RunRunnable
 import org.dolphinemu.dolphinemu.features.settings.model.view.SettingsItem
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsAdapter
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 
 class RunRunnableViewHolder(
     private val mBinding: ListItemSettingBinding,
@@ -30,6 +31,10 @@ class RunRunnableViewHolder(
         mBinding.textSettingDescription.text = setting.description
 
         setStyle(mBinding.textSettingName, setting)
+
+        if (adapter.topLevelNavigation) {
+            KeyButtonEffect.applyToRow(itemView)
+        }
     }
 
     override fun onClick(clicked: View) {

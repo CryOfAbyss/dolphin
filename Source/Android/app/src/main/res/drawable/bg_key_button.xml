@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CryOfAbyssTEAM: PPSSPP Classic-style physical key background.
+     Layer 0 is the dark base plate; layer 1 is the filled face, inset from
+     the bottom by the base height (4dp) so the plate peeks out underneath.
+     KeyButtonEffect animates the face layer's insets while the view is
+     pressed so the face sinks onto the plate, then rises back. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="10dp" />
+            <solid android:color="@color/dolphin_key_base" />
+        </shape>
+    </item>
+    <item android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="10dp" />
+            <solid android:color="@color/dolphin_key_face" />
+        </shape>
+    </item>
+</layer-list>

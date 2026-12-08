@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
 import androidx.annotation.ColorInt
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,6 +24,7 @@ import org.dolphinemu.dolphinemu.features.settings.model.AchievementModel
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
+import org.dolphinemu.dolphinemu.utils.KeyButtonEffect
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
 
 class MenuFragment : Fragment(), View.OnClickListener {
@@ -74,10 +76,20 @@ class MenuFragment : Fragment(), View.OnClickListener {
         for (childIndex in 0 until options.childCount) {
             val button = options.getChildAt(childIndex) as Button
             button.setOnClickListener(this)
+            // CryOfAbyssTEAM: PPSSPP Classic-style key buttons - a filled face
+            // on a dark base plate that sinks while pressed.
+            KeyButtonEffect.applyToButton(button)
         }
 
         binding.menuReset.setOnClickListener(this)
         binding.menuExit.setOnClickListener(this)
+        KeyButtonEffect.applyToButton(binding.menuExit)
+        // The key styling sets uniform margins; restore the exit button's
+        // larger gap above it.
+        val exitLayoutParams = binding.menuExit.layoutParams as LinearLayout.LayoutParams
+        exitLayoutParams.topMargin =
+            resources.getDimensionPixelSize(R.dimen.spacing_large)
+        binding.menuExit.layoutParams = exitLayoutParams
 
         val title = requireArguments().getString(KEY_TITLE, null)
         if (title != null) {
