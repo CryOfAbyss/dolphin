@@ -3,8 +3,9 @@
      (OverlayEditorActivity). A family switcher bar and the same editor
      top bar as fragment_emulation.xml sit above a bare InputOverlay on
      a plain dark background; while editing the bars shrink the overlay,
-     so no control is ever hidden behind a panel. The bars' fake-glass
-     backgrounds are applied from code, like in EmulationFragment. -->
+     so no control is ever hidden behind a panel. The bars carry the
+     flat theme surface colour (Midnight Navy #16294A; no glass, per the
+     user's ruling), like in fragment_emulation.xml. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -16,6 +17,7 @@
 
     <LinearLayout
         android:id="@+id/editor_family_bar"
+        android:background="?attr/colorSurface"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -49,6 +51,7 @@
 
     <LinearLayout
         android:id="@+id/editor_bar"
+        android:background="?attr/colorSurface"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"

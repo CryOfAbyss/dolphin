@@ -22,7 +22,6 @@ import org.dolphinemu.dolphinemu.databinding.FragmentIngameMenuBinding
 import org.dolphinemu.dolphinemu.features.settings.model.AchievementModel
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
-import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
 
@@ -49,13 +48,6 @@ class MenuFragment : Fragment(), View.OnClickListener {
             )
             view.setBackgroundColor(color)
         }
-
-        // CryOfAbyssTEAM: fake-glass panel background from the shared
-        // GlassBackground helper, like every other panel in the app.
-        // It replaces the flat surface colour above (for non-default
-        // themes too — the glass is the panel's background now); only
-        // the background is styled, the menu text stays sharp.
-        view.background = GlassBackground.create(view.context)
 
         setInsets()
         updatePauseUnpauseVisibility()

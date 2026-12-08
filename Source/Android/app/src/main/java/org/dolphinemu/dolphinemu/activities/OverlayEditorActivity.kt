@@ -12,7 +12,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
-import org.dolphinemu.dolphinemu.utils.GlassBackground
 
 /**
  * CryOfAbyssTEAM: standalone touch-overlay layout editor, reachable from
@@ -65,13 +64,6 @@ class OverlayEditorActivity : AppCompatActivity() {
         resizeButton = findViewById(R.id.editor_resize_button)
         resetButton = findViewById(R.id.editor_reset_button)
         doneButton = findViewById(R.id.done_control_config)
-
-        // Same fake-glass background as every other panel in the app,
-        // from the shared GlassBackground helper (grain over a
-        // translucent dark fill, no backdrop blur); only the bars'
-        // backgrounds are styled, their text stays sharp.
-        familyBar.background = GlassBackground.create(this)
-        editorBar.background = GlassBackground.create(this)
 
         familyWiiButton.text =
             getString(R.string.wiimote) + " + " + getString(R.string.extension_nunchuk)

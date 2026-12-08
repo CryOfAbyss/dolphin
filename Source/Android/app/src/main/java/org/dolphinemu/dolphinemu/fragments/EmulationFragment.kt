@@ -25,7 +25,6 @@ import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
-import org.dolphinemu.dolphinemu.utils.GlassBackground
 import org.dolphinemu.dolphinemu.utils.Log
 import java.io.File
 
@@ -87,10 +86,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         binding.editorMoveButton?.setOnClickListener { setEditResizeMode(false) }
         binding.editorResizeButton?.setOnClickListener { setEditResizeMode(true) }
         binding.editorResetButton?.setOnClickListener { emulationActivity?.resetOverlay() }
-
-        // CryOfAbyssTEAM: fake-glass background for the editor bar,
-        // built once here from the shared GlassBackground helper.
-        binding.editorBar?.background = GlassBackground.create(requireContext())
 
         if (inputOverlay != null) {
             view.post {
