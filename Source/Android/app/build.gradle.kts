@@ -114,7 +114,7 @@ android {
         }
 
         // Signed by debug key disallowing distribution on Play Store.
-        // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
+        // Attaches "debug" suffix to the package name, allowing installation alongside the release build.
         debug {
             // CryOfAbyssTEAM: sign test builds with the shared test key so
             // every CI build can install over the previous one. Without
@@ -125,14 +125,24 @@ android {
             // CryOfAbyssTEAM: keep the installed app name clean (no "Debug").
             resValue("string", "app_name_suffixed", "Dolphin Emulator")
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            // CryOfAbyssTEAM: no "-debug" version suffix — the user-facing
+            // version string is the clean git version (e.g. "58885a3", not
+            // "58885a3-debug"). The package suffix above is KEPT on purpose:
+            // it is part of the installed app's identity
+            // (org.dolphinemu.dolphinemu.debug), so dropping it would make
+            // every new build a separate app instead of an update-install
+            // over the previous build. Signing (cryofabyssTest), the
+            // versionCode scheme and the APK file name are likewise
+            // unchanged, and this variant is already non-debuggable (see
+            // isDebuggable below) — the displayed version name is the only
+            // thing that changes.
             // CryOfAbyssTEAM (perf): capture the one release-build advantage
             // that costs the debug scheme nothing — with debuggable off, ART
             // drops its extra JNI instrumentation (CheckJNI) on the app's
             // frequent JNI calls. The native core is unaffected (it is built
             // RelWithDebInfo/-O2 for every variant via defaultConfig below).
-            // Package suffix, version suffix, app name and test signing above
-            // are deliberately unchanged; fork diagnostics are log-based and
+            // Package suffix, app name and test signing above are
+            // deliberately unchanged; fork diagnostics are log-based and
             // never attach a debugger, so nothing in the workflow needs this.
             isDebuggable = false
             isJniDebuggable = false
