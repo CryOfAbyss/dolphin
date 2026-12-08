@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- CryOfAbyssTEAM: one Game Properties entry. Same button style as
-     the in-game pause menu entries; GamePropertiesDialog turns it into
-     a PPSSPP-style key via KeyButtonEffect.applyToButton. -->
+<!-- CryOfAbyssTEAM: one Game Properties entry. Same text-only button
+     style as the in-game pause menu entries; GamePropertiesDialog adds
+     the press-glow feedback via KeyButtonEffect.applyToButton. -->
 <com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/InGameMenuOption"
     android:layout_width="match_parent"

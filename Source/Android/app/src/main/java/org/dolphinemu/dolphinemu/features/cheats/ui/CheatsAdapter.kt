@@ -52,8 +52,8 @@ class CheatsAdapter(
                 val listItemHeaderBinding = ListItemHeaderBinding.inflate(inflater, parent, false)
                 addViewListeners(listItemHeaderBinding.root)
                 // CryOfAbyssTEAM: section entries (Graphics Mods, Patches,
-                // ...) render as PPSSPP-style keys, not bare text — same
-                // treatment as the top-level settings lists.
+                // ...) get the text press-glow feedback — same treatment
+                // as the top-level settings lists.
                 KeyButtonEffect.applyToRow(listItemHeaderBinding.root)
                 HeaderViewHolder(listItemHeaderBinding)
             }
@@ -61,7 +61,8 @@ class CheatsAdapter(
                 val listItemSubmenuBinding = ListItemSubmenuBinding.inflate(inflater, parent, false)
                 addViewListeners(listItemSubmenuBinding.root)
                 // CryOfAbyssTEAM: action entries (Add New Patch, Add AR
-                // Code, ...) get the same key treatment as the headers.
+                // Code, ...) get the same press-glow treatment as the
+                // headers.
                 KeyButtonEffect.applyToRow(listItemSubmenuBinding.root)
                 ActionViewHolder(listItemSubmenuBinding)
             }

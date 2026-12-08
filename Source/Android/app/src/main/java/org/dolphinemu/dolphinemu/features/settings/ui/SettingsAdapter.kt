@@ -85,8 +85,9 @@ class SettingsAdapter(
 
     /**
      * CryOfAbyssTEAM: true only for the top-level navigation lists (settings
-     * root, home root and the Controls landing page). Their entries render
-     * as PPSSPP-style key buttons; inner settings pages keep the stock rows.
+     * root, home root and the Controls landing page). Their entries get the
+     * text press-glow feedback (KeyButtonEffect); inner settings pages keep
+     * the stock rows untouched.
      */
     var topLevelNavigation: Boolean = false
     private var settingsList: ArrayList<SettingsItem>? = null

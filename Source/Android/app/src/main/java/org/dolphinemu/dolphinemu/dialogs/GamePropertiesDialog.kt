@@ -48,8 +48,9 @@ class GamePropertiesDialog : DialogFragment() {
         // longer handed to the stock Material items list — that list
         // rendered as bare text rows stretched across a near-black
         // dynamic-color panel (user screenshot, run 30). They are now
-        // inflated as PPSSPP-style key buttons (KeyButtonEffect) inside
-        // a self-painted navy panel (dialog_game_properties.xml).
+        // inflated as text-only entries with the press-glow feedback
+        // (KeyButtonEffect) inside a self-painted navy panel whose
+        // entry list scrolls (dialog_game_properties.xml).
         val items = ArrayList<Pair<String, () -> Unit>>()
 
         fun addItem(stringId: Int, action: () -> Unit) {

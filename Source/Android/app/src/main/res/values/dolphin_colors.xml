@@ -25,12 +25,6 @@
     <color name="dolphin_onBackground">#EEF1F6</color>
     <color name="dolphin_surface">#16294A</color>
     <color name="dolphin_onSurface">#EEF1F6</color>
-    <!-- CryOfAbyssTEAM: PPSSPP-style key buttons (in-game menu and the
-         top-level settings lists). The face sits one step lighter than the
-         surface it rests on; the base plate is darker than the background
-         so each entry reads as a physical key. -->
-    <color name="dolphin_key_face">#1E3560</color>
-    <color name="dolphin_key_base">#060F1F</color>
     <color name="dolphin_surfaceVariant">#16294A</color>
     <color name="dolphin_onSurfaceVariant">#8793A8</color>
     <color name="dolphin_outline">#8793A8</color>

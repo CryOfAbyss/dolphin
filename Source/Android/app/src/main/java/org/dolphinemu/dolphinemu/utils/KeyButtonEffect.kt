@@ -4,182 +4,106 @@ package org.dolphinemu.dolphinemu.utils
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.graphics.drawable.LayerDrawable
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.RoundRectShape
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
-import org.dolphinemu.dolphinemu.R
+import android.widget.TextView
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
- * CryOfAbyssTEAM: PPSSPP Classic-style physical key press effect.
+ * CryOfAbyssTEAM: text-only press feedback for menu entries.
  *
- * The view's background becomes [R.drawable.bg_key_button]: a filled face
- * resting on a darker base plate, with the face inset from the bottom by the
- * plate height. While the view is pressed, the face layer's insets and the
- * view's vertical padding shift together so the face (and its label) sinks
- * down onto the plate and the gap over the plate closes; on release it rises
- * back over 100 ms.
+ * Menu entries carry NO background of their own (an earlier build gave
+ * them filled key faces on dark base plates; on device those rendered
+ * as giant bloated slabs in the lists and did not render at all in the
+ * Game Properties dialog, so the backgrounds were dropped by user
+ * decision). Instead the feedback lives on the text itself: while an
+ * entry is pressed, its label sinks a couple of dp and glows pure
+ * white with a tight shadow hugging the glyphs — the same treatment
+ * the selected game name gets on the XMB home — and on release both
+ * restore over 100 ms.
  *
  * The touch listener only observes events and never consumes them, so
  * clicks, long-presses and scrolling containers (which deliver
  * [MotionEvent.ACTION_CANCEL] to the child) behave exactly as before.
+ * The label's original translation and text colours are captured when
+ * the press starts and restored verbatim when it ends; the stock
+ * labels have no shadow layer, so release simply clears the glow the
+ * same way XmbListAdapter clears its selection glow.
  *
- * Used only by real menu buttons: the in-game pause menu entries, the
- * top-level settings navigation lists, the Game Properties dialog
- * entries and the cheats list headers/actions. Inner settings rows, the
- * XMB home lists and the touch-overlay buttons do not use this.
- *
- * [applyToAccentButton] is the variant for buttons that already have a
- * face of their own which must be kept (the accent "Settings" pills on
- * the cheats warning banners): the button's existing background becomes
- * the face of the key, layered over the same dark base plate, and the
- * sink animation is identical.
+ * Used by menu-choice surfaces only: the in-game pause menu entries,
+ * the top-level settings navigation lists (settings root, home root,
+ * Controls landing page), the cheats list headers/actions and the
+ * Game Properties entries. Inner settings rows, individual cheat
+ * rows, the XMB home lists and the touch-overlay buttons do not use
+ * this.
  */
 object KeyButtonEffect {
-    private const val FACE_LAYER_INDEX = 1
     private const val PRESS_DURATION_MS = 50L
     private const val RELEASE_DURATION_MS = 100L
 
     private val controllers = WeakHashMap<View, Controller>()
 
-    /** Styles a row of a top-level settings navigation list as a key. */
+    /** Watches a menu row: its text labels sink + glow while pressed. */
     fun applyToRow(view: View) {
-        controller(view).styleRow()
+        controller(view).watch(collectLabels(view))
     }
 
-    /** Styles an in-game pause menu button as a key. */
+    /** Watches a menu button: its own label sinks + glows while pressed. */
     fun applyToButton(button: Button) {
-        controller(button).styleButton()
+        controller(button).watch(listOf(button))
     }
+
+    private fun controller(view: View): Controller =
+        controllers.getOrPut(view) { Controller(view) }
 
     /**
-     * Gives a button that already has its own filled face (an accent
-     * pill) the same base plate and sink press behaviour, keeping its
-     * existing background as the face.
+     * The text labels inside a row: every descendant [TextView] that is
+     * not itself a [Button] (icon buttons inside a row are not labels).
+     * The first label found is the primary one and gets the title-size
+     * glow; any following labels (descriptions) get the smaller one —
+     * the same 4f/3f split the XMB home uses for title/caption.
      */
-    fun applyToAccentButton(button: Button) {
-        controller(button, accent = true).styleAccentButton()
+    private fun collectLabels(root: View): List<TextView> {
+        val labels = ArrayList<TextView>()
+        fun walk(view: View) {
+            if (view is TextView && view !is Button) {
+                labels.add(view)
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    walk(view.getChildAt(i))
+                }
+            }
+        }
+        walk(root)
+        return labels
     }
 
-    private fun controller(view: View, accent: Boolean = false): Controller =
-        controllers.getOrPut(view) { Controller(view, accent) }
-
-    private class Controller(private val view: View, private val accent: Boolean = false) {
+    private class Controller(private val host: View) {
         private val sinkPx =
-            (SINK_DP * view.resources.displayMetrics.density).roundToInt()
-        private var keyBackground: LayerDrawable? = null
+            (SINK_DP * host.resources.displayMetrics.density).roundToInt()
 
-        private var basePadLeft = 0
-        private var basePadTop = 0
-        private var basePadRight = 0
-        private var basePadBottom = 0
-        private var paddingCaptured = false
+        private var labels: List<TextView> = emptyList()
         private var attached = false
         private var fraction = 0f
         private var animator: ValueAnimator? = null
+        private var captured: List<Capture>? = null
+        private var whitened = false
 
-        fun styleRow() {
-            val spacingLarge =
-                view.resources.getDimensionPixelSize(R.dimen.spacing_large)
-            val spacingSmall =
-                view.resources.getDimensionPixelSize(R.dimen.spacing_small)
-            val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
-            if (lp != null) {
-                lp.setMargins(spacingLarge, spacingSmall, spacingLarge, spacingSmall)
-                view.layoutParams = lp
-            }
-            restyle()
-        }
+        /** A label's stock state, snapshotted when a press starts. */
+        private class Capture(
+            val label: TextView,
+            val translationY: Float,
+            val textColors: ColorStateList?
+        )
 
-        fun styleButton() {
-            // The key face replaces the MaterialButton background wholesale,
-            // so the button's own background insets (which only offset that
-            // background) must not shrink the key.
-            (view as? MaterialButton)?.let { materialButton ->
-                materialButton.insetTop = 0
-                materialButton.insetBottom = 0
-            }
-            // Keys are inset from the drawer edges; the label keeps its
-            // original 32dp alignment (16dp margin + 16dp padding).
-            val spacingLarge =
-                view.resources.getDimensionPixelSize(R.dimen.spacing_large)
-            val spacingSmall =
-                view.resources.getDimensionPixelSize(R.dimen.spacing_small)
-            view.setPadding(
-                spacingLarge, view.paddingTop, spacingLarge, view.paddingBottom
-            )
-            val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
-            if (lp != null) {
-                lp.setMargins(spacingLarge, spacingSmall, spacingLarge, spacingSmall)
-                view.layoutParams = lp
-            }
-            restyle()
-        }
-
-        /**
-         * Styles an accent pill: no margin/padding changes (its layout
-         * owns those) — just the base + face layering and the sink.
-         */
-        fun styleAccentButton() {
-            restyle()
-        }
-
-        private fun obtainBackground(): LayerDrawable {
-            keyBackground?.let { return it }
-            val built = if (accent) {
-                buildAccentBackground() ?: loadKeyBackground()
-            } else {
-                loadKeyBackground()
-            }
-            keyBackground = built
-            return built
-        }
-
-        private fun loadKeyBackground(): LayerDrawable =
-            ContextCompat.getDrawable(
-                view.context, R.drawable.bg_key_button
-            ) as LayerDrawable
-
-        /**
-         * Wraps the view's current background as the face of a key: a
-         * pill-shaped base plate in the key base colour underneath,
-         * with the face inset from the bottom by the plate height —
-         * the same geometry as bg_key_button. Returns null if the view
-         * has no background to keep, so the caller can fall back to
-         * the standard key background.
-         */
-        private fun buildAccentBackground(): LayerDrawable? {
-            val face = view.background ?: return null
-            val radius = PILL_RADIUS_DP * view.resources.displayMetrics.density
-            val radii = floatArrayOf(
-                radius, radius, radius, radius, radius, radius, radius, radius
-            )
-            val base = ShapeDrawable(RoundRectShape(radii, null, null))
-            base.paint.color = ContextCompat.getColor(view.context, R.color.dolphin_key_base)
-            val layered = LayerDrawable(arrayOf(base, face))
-            layered.setLayerInset(FACE_LAYER_INDEX, 0, 0, 0, sinkPx)
-            return layered
-        }
-
-        private fun restyle() {
-            val background = obtainBackground()
-            if (view.background !== background) {
-                view.background = background
-            }
-            if (!paddingCaptured) {
-                basePadLeft = view.paddingLeft
-                basePadTop = view.paddingTop
-                basePadRight = view.paddingRight
-                basePadBottom = view.paddingBottom
-                paddingCaptured = true
-            }
+        fun watch(newLabels: List<TextView>) {
+            labels = newLabels
             attach()
         }
 
@@ -187,15 +111,21 @@ object KeyButtonEffect {
         private fun attach() {
             if (attached) return
             attached = true
-            view.setOnTouchListener { _, event ->
+            host.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> animateTo(1f, PRESS_DURATION_MS)
+                    MotionEvent.ACTION_DOWN -> {
+                        // Keep the first snapshot of a press cycle: a
+                        // re-press mid-release must not mistake the
+                        // whitened/sunk state for the stock state.
+                        if (captured == null) capture()
+                        animateTo(1f, PRESS_DURATION_MS)
+                    }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                         animateTo(0f, RELEASE_DURATION_MS)
                 }
                 false
             }
-            view.addOnAttachStateChangeListener(
+            host.addOnAttachStateChangeListener(
                 object : View.OnAttachStateChangeListener {
                     override fun onViewAttachedToWindow(v: View) = Unit
 
@@ -207,6 +137,12 @@ object KeyButtonEffect {
                     }
                 }
             )
+        }
+
+        private fun capture() {
+            captured = labels.map { label ->
+                Capture(label, label.translationY, label.textColors)
+            }
         }
 
         private fun animateTo(target: Float, durationMs: Long) {
@@ -222,23 +158,42 @@ object KeyButtonEffect {
         }
 
         private fun applyFraction() {
-            val shift = (sinkPx * fraction).roundToInt()
-            val background = obtainBackground()
-            background.setLayerInset(
-                FACE_LAYER_INDEX, 0, shift, 0, sinkPx - shift
-            )
-            background.invalidateSelf()
-            view.setPadding(
-                basePadLeft,
-                basePadTop + shift,
-                basePadRight,
-                basePadBottom - shift
-            )
+            val snapshot = captured ?: return
+            if (fraction == 0f) {
+                for (c in snapshot) {
+                    c.label.translationY = c.translationY
+                    c.textColors?.let { c.label.setTextColor(it) }
+                    c.label.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+                }
+                whitened = false
+                captured = null
+                return
+            }
+            if (!whitened) {
+                for (c in snapshot) {
+                    c.label.setTextColor(Color.WHITE)
+                }
+                whitened = true
+            }
+            val glowColor =
+                Color.argb((fraction * 255).roundToInt(), 255, 255, 255)
+            snapshot.forEachIndexed { index, c ->
+                c.label.translationY = c.translationY + sinkPx * fraction
+                val radius = if (index == 0) {
+                    GLOW_RADIUS_PRIMARY
+                } else {
+                    GLOW_RADIUS_SECONDARY
+                }
+                c.label.setShadowLayer(radius * fraction, 0f, 0f, glowColor)
+            }
         }
     }
 
-    private const val SINK_DP = 4f
+    private const val SINK_DP = 2f
 
-    /** Corner radius for accent-pill base plates; large enough to read as a pill at any button height. */
-    private const val PILL_RADIUS_DP = 100f
+    /** Tight glow radius for primary labels — same as the XMB home game title. */
+    private const val GLOW_RADIUS_PRIMARY = 4f
+
+    /** Tight glow radius for secondary labels — same as the XMB home caption. */
+    private const val GLOW_RADIUS_SECONDARY = 3f
 }
