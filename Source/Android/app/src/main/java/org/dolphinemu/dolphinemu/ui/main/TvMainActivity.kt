@@ -243,7 +243,7 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
             )
             add(
                 TvSettingsItem(
-                    R.id.button_add_directory,
+                    R.id.cat_add,
                     R.drawable.ic_add_tv,
                     R.string.add_directory_title
                 )

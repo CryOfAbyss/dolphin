@@ -331,7 +331,10 @@ fun handleOptionSelection(itemId: Int, activity: ComponentActivity): Boolean = w
         true
     }
 
-    R.id.button_add_directory -> {
+    // The add-directory action. Its id is the XMB bar's "Tambah" item
+    // (the phone activity wires that item itself; the TV settings row's
+    // add card carries the same id and lands here).
+    R.id.cat_add -> {
         AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
             launchFileListActivity()
         }
