@@ -394,6 +394,19 @@ class SettingsFragmentPresenter(
             RunRunnable(
                 context, R.string.emulation_edit_layout, 0, 0, 0, false
             ) { OverlayEditorActivity.launch(context) })
+        // CryOfAbyssTEAM: custom button skins for the touch overlay.
+        // Stored as a plain Dolphin.ini value like the other overlay
+        // settings; InputOverlay reads it when the overlay is built.
+        sl.add(
+            SingleChoiceSetting(
+                context,
+                IntSetting.MAIN_BUTTON_SKIN,
+                R.string.button_skin,
+                R.string.button_skin_description,
+                R.array.buttonSkinEntries,
+                R.array.buttonSkinValues
+            )
+        )
         sl.add(SubmenuSetting(context, R.string.gcpad_settings, MenuTag.GCPAD_TYPE))
         if (settings!!.isWii) {
             sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))

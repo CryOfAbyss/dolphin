@@ -51,6 +51,10 @@ enum class IntSetting(
     // Defaults to Wii Remote 1
     MAIN_CONTROL_SCALE(Settings.FILE_DOLPHIN, Settings.SECTION_INI_ANDROID, "ControlScale", 50),
     MAIN_CONTROL_OPACITY(Settings.FILE_DOLPHIN, Settings.SECTION_INI_ANDROID, "ControlOpacity", 65),
+
+    // CryOfAbyssTEAM: touch-overlay button art source (0 = Default
+    // bundled art, 1 = Custom PNGs from the ButtonSkins folder).
+    MAIN_BUTTON_SKIN(Settings.FILE_DOLPHIN, Settings.SECTION_INI_ANDROID, "ButtonSkin", 0),
     MAIN_EMULATION_ORIENTATION(
         Settings.FILE_DOLPHIN,
         Settings.SECTION_INI_ANDROID,

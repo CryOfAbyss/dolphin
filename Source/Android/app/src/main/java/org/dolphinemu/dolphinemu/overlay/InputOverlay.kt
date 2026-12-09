@@ -34,6 +34,8 @@ import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting.Companion.getSettingForSIDevice
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting.Companion.getSettingForWiimoteSource
+import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import java.io.File
 import java.util.Arrays
 
 /**
@@ -91,6 +93,24 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         color = Color.argb(80, 143, 180, 227)
         strokeWidth = 1f
         isAntiAlias = false
+    }
+
+    /**
+     * CryOfAbyssTEAM: custom button skins. When the Button Skin setting
+     * (Controls page) is set to Custom, [decodeOverlayBitmap] first looks
+     * for a PNG named after the built-in drawable (e.g. gcpad_a.png) in
+     * the ButtonSkins folder inside the Dolphin user directory, and only
+     * falls back to the bundled art when that file is missing or
+     * unreadable. Both values are resolved once per overlay instance,
+     * which lives for a single game/editor session, so changing the
+     * setting applies from the next launch or editor open. In Default
+     * mode the folder is never touched.
+     */
+    private val useButtonSkins: Boolean by lazy {
+        IntSetting.MAIN_BUTTON_SKIN.int == BUTTON_SKIN_CUSTOM
+    }
+    private val buttonSkinDirectory: File by lazy {
+        File(DirectoryInitialization.getUserDirectory(), BUTTON_SKIN_DIRECTORY_NAME)
     }
 
     /**
@@ -1307,7 +1327,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val bitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(resources, resId),
+            decodeOverlayBitmap(resId),
             scale
         )
         // Control -1: not a gamepad button. The overlay injects the axes
@@ -1989,7 +2009,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val bitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(resources, R.drawable.button_ui),
+            decodeOverlayBitmap(R.drawable.button_ui),
             scale
         )
         val toggle =
@@ -2043,8 +2063,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         val bitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(
-                resources,
+            decodeOverlayBitmap(
                 // NFS Underground's per-game Layout 2 has its own gear art;
                 // everywhere else the shared gear is used.
                 if (isUndergroundLayout2()) R.drawable.ug_settings else R.drawable.button_settings
@@ -2215,6 +2234,36 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     }
 
     /**
+     * CryOfAbyssTEAM: the single bitmap loading point for every overlay
+     * button, D-Pad, joystick and overlay chrome element. With custom
+     * button skins enabled, a PNG named after [resId]'s drawable (e.g.
+     * gcpad_a.png) in the ButtonSkins folder replaces the bundled art;
+     * a missing or unreadable file falls back to the bundled art for
+     * that one element only. Runs only while the overlay is being built,
+     * so there is no file I/O while a game is running.
+     */
+    private fun decodeOverlayBitmap(resId: Int): Bitmap {
+        if (useButtonSkins) {
+            try {
+                val skinFile = File(
+                    buttonSkinDirectory,
+                    resources.getResourceEntryName(resId) + ".png"
+                )
+                if (skinFile.isFile) {
+                    val skinBitmap = BitmapFactory.decodeFile(skinFile.absolutePath)
+                    if (skinBitmap != null) {
+                        return skinBitmap
+                    }
+                }
+            } catch (e: Exception) {
+                // Any failure (user directory not ready, bad file) falls
+                // through to the bundled art below.
+            }
+        }
+        return BitmapFactory.decodeResource(resources, resId)
+    }
+
+    /**
      * Initializes an InputOverlayDrawableButton, given by resId, with all of the
      * parameters set for it to be properly shown on the InputOverlay.
      *
@@ -2300,9 +2349,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         // Initialize the InputOverlayDrawableButton.
         val defaultStateBitmap =
-            resizeBitmap(context, BitmapFactory.decodeResource(resources, defaultResId), scale)
+            resizeBitmap(context, decodeOverlayBitmap(defaultResId), scale)
         val pressedStateBitmap =
-            resizeBitmap(context, BitmapFactory.decodeResource(resources, pressedResId), scale)
+            resizeBitmap(context, decodeOverlayBitmap(pressedResId), scale)
 
         val overlayDrawable = InputOverlayDrawableButton(
             resources,
@@ -2376,15 +2425,15 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         // Initialize the InputOverlayDrawableDpad.
         val defaultStateBitmap =
-            resizeBitmap(context, BitmapFactory.decodeResource(resources, defaultResId), scale)
+            resizeBitmap(context, decodeOverlayBitmap(defaultResId), scale)
         val pressedOneDirectionStateBitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(resources, pressedOneDirectionResId),
+            decodeOverlayBitmap(pressedOneDirectionResId),
             scale
         )
         val pressedTwoDirectionsStateBitmap = resizeBitmap(
             context,
-            BitmapFactory.decodeResource(resources, pressedTwoDirectionsResId),
+            decodeOverlayBitmap(pressedTwoDirectionsResId),
             scale
         )
         val overlayDrawable = InputOverlayDrawableDpad(
@@ -2453,9 +2502,9 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
 
         // Initialize the InputOverlayDrawableJoystick.
         val bitmapOuter =
-            resizeBitmap(context, BitmapFactory.decodeResource(resources, resOuter), scale)
-        val bitmapInnerDefault = BitmapFactory.decodeResource(resources, defaultResInner)
-        val bitmapInnerPressed = BitmapFactory.decodeResource(resources, pressedResInner)
+            resizeBitmap(context, decodeOverlayBitmap(resOuter), scale)
+        val bitmapInnerDefault = decodeOverlayBitmap(defaultResInner)
+        val bitmapInnerPressed = decodeOverlayBitmap(pressedResInner)
 
         // The X and Y coordinates of the InputOverlayDrawableButton on the InputOverlay.
         // These were set in the input overlay configuration menu.
@@ -2521,13 +2570,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         val bitmapOuter =
             resizeBitmap(
                 context,
-                BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick_range),
+                decodeOverlayBitmap(R.drawable.gcwii_joystick_range),
                 scale
             )
         val bitmapInnerDefault =
-            BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick)
+            decodeOverlayBitmap(R.drawable.gcwii_joystick)
         val bitmapInnerPressed =
-            BitmapFactory.decodeResource(resources, R.drawable.gcwii_joystick_pressed)
+            decodeOverlayBitmap(R.drawable.gcwii_joystick_pressed)
 
         val metrics = resources.displayMetrics
         val keyX = getXKey(TILT_STICK_ID, controllerType, orientation)
@@ -3502,6 +3551,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // (20 divisions = a line every 5% of the view).
         private const val PREF_EDITOR_GRID = "EditorGridEnabled"
         private const val GRID_DIVISIONS = 20
+
+        // CryOfAbyssTEAM: custom button skins — the folder inside the
+        // Dolphin user directory holding the user's PNG overrides, and
+        // the Button Skin setting value that enables them (0 = Default).
+        private const val BUTTON_SKIN_DIRECTORY_NAME = "ButtonSkins"
+        private const val BUTTON_SKIN_CUSTOM = 1
 
         // Reserved id of the emulation-menu gear button (never a real
         // ButtonType, so its keys can never collide with a control's keys).

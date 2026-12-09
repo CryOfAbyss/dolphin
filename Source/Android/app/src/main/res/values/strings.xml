@@ -676,6 +676,8 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="emulation_refresh_wiimotes">Refresh Wii Remotes</string>
     <string name="emulation_overlay_controls">Overlay Controls</string>
     <string name="emulation_edit_layout">Edit Layout</string>
+    <string name="button_skin">Button Skin</string>
+    <string name="button_skin_description">Custom loads PNG button art from the ButtonSkins folder in the Dolphin user folder. File names must match the built-in buttons, e.g. gcpad_a.png.</string>
     <string name="emulation_switch_to_layout_1">Switch to Layout 1</string>
     <string name="emulation_switch_to_layout_2">Switch to Layout 2</string>
     <string name="emulation_done">Done</string>

@@ -15,6 +15,16 @@
         <item>3</item>
     </integer-array>
 
+    <!-- Button Skin selection (CryOfAbyssTEAM) -->
+    <string-array name="buttonSkinEntries">
+        <item>Default</item>
+        <item>Custom</item>
+    </string-array>
+    <integer-array name="buttonSkinValues">
+        <item>0</item>
+        <item>1</item>
+    </integer-array>
+
     <!-- UI CPU Core selection -->
     <string-array name="emuCoresEntriesX86_64">
         <item>@string/jit_recompiler_x86</item>
