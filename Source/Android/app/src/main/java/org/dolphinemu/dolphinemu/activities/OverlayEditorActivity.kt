@@ -49,6 +49,7 @@ class OverlayEditorActivity : AppCompatActivity() {
     private lateinit var moveButton: Button
     private lateinit var resizeButton: Button
     private lateinit var resetButton: Button
+    private lateinit var gridButton: Button
     private lateinit var doneButton: Button
 
     private var family = InputOverlay.OVERLAY_GAMECUBE
@@ -70,6 +71,7 @@ class OverlayEditorActivity : AppCompatActivity() {
         moveButton = findViewById(R.id.editor_move_button)
         resizeButton = findViewById(R.id.editor_resize_button)
         resetButton = findViewById(R.id.editor_reset_button)
+        gridButton = findViewById(R.id.editor_grid_button)
         doneButton = findViewById(R.id.done_control_config)
 
         setInsets()
@@ -85,6 +87,9 @@ class OverlayEditorActivity : AppCompatActivity() {
         overlay.editMode = true
         // Every editing session starts in Move mode, like in-game.
         overlay.editResizeMode = false
+        // The alignment grid opens as the user last left it (persisted
+        // by the overlay, shared with the in-game editor).
+        overlay.restoreEditorGrid()
 
         familyGcButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_GAMECUBE) }
         familyWiiButton.setOnClickListener { switchFamily(InputOverlay.OVERLAY_WIIMOTE_NUNCHUK) }
@@ -94,6 +99,10 @@ class OverlayEditorActivity : AppCompatActivity() {
         moveButton.setOnClickListener { setEditResizeMode(false) }
         resizeButton.setOnClickListener { setEditResizeMode(true) }
         resetButton.setOnClickListener { resetOverlay() }
+        gridButton.setOnClickListener {
+            overlay.toggleEditorGrid()
+            updateLabels()
+        }
         doneButton.setOnClickListener { finish() }
 
         // The two bars shrink the overlay while editing, exactly like
@@ -195,6 +204,13 @@ class OverlayEditorActivity : AppCompatActivity() {
         // which mode is in effect (same convention as in-game).
         moveButton.isEnabled = overlay.editResizeMode
         resizeButton.isEnabled = !overlay.editResizeMode
+        gridButton.text = getString(
+            if (overlay.editGridEnabled) {
+                R.string.emulation_editor_grid_on
+            } else {
+                R.string.emulation_editor_grid_off
+            }
+        )
         // Layout switching only exists for the GameCube family.
         layoutButton.isEnabled = family == InputOverlay.OVERLAY_GAMECUBE
         familyGcButton.isEnabled = family != InputOverlay.OVERLAY_GAMECUBE

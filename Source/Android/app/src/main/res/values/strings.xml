@@ -683,6 +683,8 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="emulation_editor_move">Move</string>
     <string name="emulation_editor_resize">Resize</string>
     <string name="emulation_editor_layout">Layout %1$d</string>
+    <string name="emulation_editor_grid_on">Grid: ON</string>
+    <string name="emulation_editor_grid_off">Grid: OFF</string>
     <string name="emulation_editor_family_sideways">Wii Remote (Sideways)</string>
     <string name="emulation_toggle_controls">Toggle Controls</string>
     <string name="emulation_latching_controls">Latching Controls</string>

@@ -48,6 +48,12 @@
             android:layout_height="wrap_content"
             android:text="@string/emulation_touch_overlay_reset" />
 
+        <Button
+            android:id="@+id/editor_grid_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/emulation_editor_grid_off" />
+
         <View
             android:layout_width="0dp"
             android:layout_height="1dp"

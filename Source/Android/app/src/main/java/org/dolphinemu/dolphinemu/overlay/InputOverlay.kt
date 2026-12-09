@@ -10,6 +10,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.util.DisplayMetrics
@@ -70,6 +72,26 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
      * fragment resets it to Move every time editing starts.
      */
     var editResizeMode = false
+
+    /**
+     * CryOfAbyssTEAM: editor alignment grid (PPSSPP-style). While true,
+     * [draw] paints a subtle alignment grid under the controls. Purely
+     * visual — it never affects positions, input or saved data — and it
+     * is gated on [editMode] in [draw], so it can never appear during
+     * gameplay. The user's choice persists in the default
+     * SharedPreferences (see [toggleEditorGrid] / [restoreEditorGrid]),
+     * shared by the in-game editor and the standalone editor.
+     */
+    var editGridEnabled = false
+
+    // Thin theme-accent lines at low alpha (#8FB4E3 at ~31%): readable
+    // on both the dark editor background and bright game screens, while
+    // staying subtle enough not to fight the controls drawn over them.
+    private val editorGridPaint = Paint().apply {
+        color = Color.argb(80, 143, 180, 227)
+        strokeWidth = 1f
+        isAntiAlias = false
+    }
 
     /**
      * CryOfAbyssTEAM: standalone editor hosting (OverlayEditorActivity).
@@ -192,6 +214,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
 
+        // CryOfAbyssTEAM: the alignment grid is drawn first, under the
+        // controls, and only while editing — editMode is never true
+        // during gameplay, so the grid can never leak into a game.
+        if (editMode && editGridEnabled) {
+            drawEditorGrid(canvas)
+        }
+
         for (button in overlayButtons) {
             button.draw(canvas)
         }
@@ -212,6 +241,42 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // and the emulation-menu gear button.
         layoutToggle?.draw(canvas)
         menuButton?.draw(canvas)
+    }
+
+    /**
+     * CryOfAbyssTEAM: paints the editor alignment grid: lines every 5%
+     * of the view's width and height (a 20 x 20 grid). The percentage
+     * spacing matches the overlay's own coordinate system — control
+     * positions are stored as fractions of the screen — so the lines
+     * land on round positions in both editors and in-game.
+     */
+    private fun drawEditorGrid(canvas: Canvas) {
+        val stepX = width / GRID_DIVISIONS.toFloat()
+        val stepY = height / GRID_DIVISIONS.toFloat()
+        for (i in 1 until GRID_DIVISIONS) {
+            val x = stepX * i
+            canvas.drawLine(x, 0f, x, height.toFloat(), editorGridPaint)
+            val y = stepY * i
+            canvas.drawLine(0f, y, width.toFloat(), y, editorGridPaint)
+        }
+    }
+
+    /**
+     * CryOfAbyssTEAM: flips the editor alignment grid and persists the
+     * choice, so both editors open with the grid as the user left it.
+     */
+    fun toggleEditorGrid() {
+        editGridEnabled = !editGridEnabled
+        preferences.edit().putBoolean(PREF_EDITOR_GRID, editGridEnabled).apply()
+        invalidate()
+    }
+
+    /**
+     * CryOfAbyssTEAM: loads the persisted grid choice. The editor hosts
+     * call this when an editing session starts.
+     */
+    fun restoreEditorGrid() {
+        editGridEnabled = preferences.getBoolean(PREF_EDITOR_GRID, false)
     }
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
@@ -3431,6 +3496,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) : SurfaceView(contex
         // ButtonType, so its keys can never collide with a control's keys).
         private const val LAYOUT_2_PREFIX = "L2-"
         private const val LAYOUT_TOGGLE_ID = -1
+
+        // CryOfAbyssTEAM: editor alignment grid — the SharedPreferences
+        // key holding the user's on/off choice, and the grid density
+        // (20 divisions = a line every 5% of the view).
+        private const val PREF_EDITOR_GRID = "EditorGridEnabled"
+        private const val GRID_DIVISIONS = 20
 
         // Reserved id of the emulation-menu gear button (never a real
         // ButtonType, so its keys can never collide with a control's keys).

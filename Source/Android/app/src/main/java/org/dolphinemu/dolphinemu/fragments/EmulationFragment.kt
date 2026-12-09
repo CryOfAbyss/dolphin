@@ -86,6 +86,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         binding.editorMoveButton?.setOnClickListener { setEditResizeMode(false) }
         binding.editorResizeButton?.setOnClickListener { setEditResizeMode(true) }
         binding.editorResetButton?.setOnClickListener { emulationActivity?.resetOverlay() }
+        binding.editorGridButton?.setOnClickListener { toggleEditorGrid() }
 
         if (inputOverlay != null) {
             view.post {
@@ -202,6 +203,9 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         inputOverlay?.editMode = true
         // Every editing session starts in Move mode.
         inputOverlay?.editResizeMode = false
+        // The alignment grid opens as the user last left it (persisted
+        // by the overlay, shared with the standalone editor).
+        inputOverlay?.restoreEditorGrid()
         val editorBar = binding.editorBar
         editorBar?.post {
             inputOverlay?.editTopInset = editorBar.height
@@ -241,6 +245,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         updateEditorBarLabels()
     }
 
+    // CryOfAbyssTEAM: the bar's Grid button flips the overlay's
+    // alignment grid; the overlay persists the choice itself.
+    private fun toggleEditorGrid() {
+        inputOverlay?.toggleEditorGrid()
+        updateEditorBarLabels()
+    }
+
     private fun updateEditorBarLabels() {
         binding.editorLayoutButton?.text =
             getString(R.string.emulation_editor_layout, getActiveOverlayLayout())
@@ -249,6 +260,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val resize = inputOverlay?.editResizeMode == true
         binding.editorMoveButton?.isEnabled = resize
         binding.editorResizeButton?.isEnabled = !resize
+        binding.editorGridButton?.text = getString(
+            if (inputOverlay?.editGridEnabled == true) {
+                R.string.emulation_editor_grid_on
+            } else {
+                R.string.emulation_editor_grid_off
+            }
+        )
     }
 
     val isConfiguringControls: Boolean
